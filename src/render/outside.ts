@@ -41,6 +41,8 @@ class Around {
 export class Outside implements WorldPart {
   readonly name = 'outside'; private layout: GPUBindGroupLayout; private shade!: GPURenderPipeline; private air!: GPURenderPipeline; private box = [0, 0, 0, 0]; private own: Around; private his: Around | null; private wheelLayout: GPUBindGroupLayout; private wheelPipe!: GPURenderPipeline;
   /** shade: the pass that darkens the finished picture, only as long as the ground does not ask beside_sky() itself; tracks: only when the ground reads them */
+  private tracks?: Tracks;
+  reset() { this.tracks?.reset(); }
   readonly options = { shade: !GROUND_CODE.includes('beside_sky('), glow: true, wheels: true, tracks: GROUND_CODE.includes('tyre_tracks(') };
 
   constructor(private R: Renderer) { this.layout = layoutOf(R.gpu, 'outside', [entry.tex(0, 'depth', '2d', 2), entry.uni(1, false, 2)]); this.wheelLayout = layoutOf(R.gpu, 'wheels', [entry.tex(0, 'depth', '2d', 2), entry.tex(1, 'float', '2d', 2), entry.uni(2, false, 2)]); this.own = new Around(R.gpu.device); this.his = WIDE ? new Around(R.gpu.device) : null; }
@@ -49,7 +51,7 @@ export class Outside implements WorldPart {
     const R = this.R, d = R.gpu.device, module = shader(d, [SHARED, SHARED.includes('fn beside_sky(') ? '' : lightCode, passCode].join('\n'), 'outside'), layout = d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout, this.layout] });
     // the alpha of the picture stays in both: it tells what moves with the car
     const pipe = (label: string, entryPoint: string, color: GPUBlendComponent) => d.createRenderPipelineAsync({ label, layout, vertex: { module, entryPoint: 'fs_vertex' }, fragment: { module, entryPoint, targets: [{ format: HDR, blend: { color, alpha: { srcFactor: 'zero', dstFactor: 'one' } } }] } });
-    [this.shade, this.air] = await Promise.all([pipe('shade of the car', 'outside_shade', { srcFactor: 'zero', dstFactor: 'src' }), pipe('glow of the lamps', 'outside_air', { srcFactor: 'one', dstFactor: 'one' })]); R.air.push((enc, i) => this.encode(enc, i)); const tracks = new Tracks(R); R.before.push((enc, i) => { if (this.options.tracks) tracks.encode(enc, i); });
+    [this.shade, this.air] = await Promise.all([pipe('shade of the car', 'outside_shade', { srcFactor: 'zero', dstFactor: 'src' }), pipe('glow of the lamps', 'outside_air', { srcFactor: 'one', dstFactor: 'one' })]); R.air.push((enc, i) => this.encode(enc, i)); const tracks = this.tracks = new Tracks(R); R.before.push((enc, i) => { if (this.options.tracks) tracks.encode(enc, i); });
     const wheels = shader(d, SHARED + '\n' + wheelCode, 'wheels'); this.wheelPipe = await d.createRenderPipelineAsync({ label: 'wheels in motion', layout: d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout, this.wheelLayout] }), vertex: { module: wheels, entryPoint: 'wheel_vertex' }, fragment: { module: wheels, entryPoint: 'wheel_blur', targets: [{ format: HDR, writeMask: 7 }] } }); R.over.unshift((enc, i, picture) => { if (!i.cockpit) this.spin(enc, i, picture, this.own, R.group); });
     if (this.his) R.behind.push((enc, i, picture) => { if (R.his && R.rival && i.rival!.show > .7) this.spin(enc, R.his, picture, this.his!, R.rival); });
   }

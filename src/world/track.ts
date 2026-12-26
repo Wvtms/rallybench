@@ -121,8 +121,16 @@ export class Track {
 
   /** From packs that are read already (Node: read the files, then parsePack of core/pack.ts). Without the run, runAt and runAtS stay at zero. */
   static async from(track: Pack<TrackMeta>, run?: Pack<RunMeta>): Promise<Track> {
-    const all = async (p: Pack<any>) => { const k = Object.keys(p.entries), v = await Promise.all(k.map(q => p.get(q))); return Object.fromEntries(k.map((q, i) => [q, v[i]])); };
-    return new this(track.meta, await all(track), run ? run.meta : null, run ? await all(run) : {});
+    return (await Track.prepare(track, run))(this);
+  }
+  /** Decode once. The wide road makes its own copies of the arrays it moves. */
+  static async prepare(track: Pack<TrackMeta>, run?: Pack<RunMeta>) {
+    const [a, r] = await Promise.all([track.all(...Object.keys(track.entries)), run ? run.all(...Object.keys(run.entries)) : {}]);
+    const meta = track.meta, runMeta = run?.meta ?? null;
+    return (Road: typeof Track) => new Road(meta, a, runMeta, r);
+  }
+  get centreLine() {
+    return [this.X, this.Y, this.Z, this.length] as const;
   }
 
   /** From the asset folder. */

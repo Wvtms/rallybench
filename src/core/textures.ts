@@ -86,7 +86,7 @@ fn bc4(c: u32) -> vec2u {
   out[at] = vec4u(bc4(0u), bc4(1u));
 }`;
 
-export interface TextureOptions { kind: Kind; /** false = one level only */ mips?: boolean; /** false = keep 8 bit RGBA */ compress?: boolean; label?: string; /** several pictures stacked vertically become the layers of an array */ layers?: number; /** last work on the largest level (rgba8unorm), before the smaller ones are made of it */ change?: (enc: GPUCommandEncoder, picture: GPUTexture) => void }
+export interface TextureOptions { kind: Kind; /** false = one level only */ mips?: boolean; /** false = keep 8 bit RGBA */ compress?: boolean; label?: string; /** several pictures stacked vertically become the layers of an array */ layers?: number; /** last work on the largest level (rgba8unorm), before the smaller ones are made of it */ change?: (enc: GPUCommandEncoder, picture: GPUTexture) => void; /** image() only: a second use of the decoded picture before it is closed */ also?: (picture: ImageBitmap) => Promise<void> }
 
 export class Textures {
   private mipPipe: GPUComputePipeline; private bcPipe: GPUComputePipeline; private modes: Record<string, GPUBuffer> = {}; bytes = 0;
@@ -97,7 +97,8 @@ export class Textures {
 
   /** File bytes (AVIF, WebP, PNG, JPEG) to a texture. */
   async image(bytes: Uint8Array, o: TextureOptions): Promise<GPUTexture> {
-    const bmp = await createImageBitmap(new Blob([bytes as BlobPart]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'none' }); const t = this.source(bmp, o); bmp.close(); return t;
+    const bmp = await createImageBitmap(new Blob([bytes as BlobPart]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'none' });
+    try { const t = this.source(bmp, o); if (o.also) await o.also(bmp); return t; } finally { bmp.close(); }
   }
 
   /** Several files of the same size become the layers of one array texture. */

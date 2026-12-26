@@ -36,12 +36,21 @@ export const some = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b =
 /** A letter that still arrives when the page is closing: the server need not wait until it notices that a line is dead. */
 export const goodbye = (what: string) => { try { navigator.sendBeacon(PLACE + what); } catch { /* it notices by itself */ } };
 
+/** A socket may never open, or open without the server ever answering. Give each step its own time, afresh when the page can be seen again. */
+export class Opening {
+  private timer: ReturnType<typeof setTimeout> | undefined; private fail?: () => void; private ms = 0;
+  start(fail: () => void) { this.fail = fail; this.ms = 6000; document.addEventListener('visibilitychange', this.arm); this.arm(); }
+  opened() { this.ms = 4000; this.arm(); }
+  private arm = () => { clearTimeout(this.timer); if (this.fail && !document.hidden) this.timer = setTimeout(this.fail, this.ms); };
+  done() { if (!this.fail) return; this.fail = undefined; clearTimeout(this.timer); document.removeEventListener('visibilitychange', this.arm); }
+}
+
 export class Link implements Line {
   /** tests leave ways out */ static readonly ways = { near: true, straight: true };
   /** two others are in the room: who they are, whether they race right now, how many wait in front of this page */ full: { names: string[]; racing: boolean; ahead: number } | null = null; /** so many wait for a place in this room */ waiting = 0;
   /** Nobody has looked at this page and somebody else wanted to drive, or the same person has opened the room again: it has given up its place and does not come back by itself. */ away = false;
   state: LinkState = 'opening'; /** 0 = this one was there first; stays as long as the other one is the same */ side = 0; readonly code: string;
-  private ws: WebSocket | null = null; private seat = 0; private to: Listener | null = null; private over = false; private wait = AGAIN; private timer: ReturnType<typeof setTimeout> | undefined;
+  private ws: WebSocket | null = null; private opening = new Opening(); private seat = -1; private to: Listener | null = null; private over = false; private wait = AGAIN; private timer: ReturnType<typeof setTimeout> | undefined;
   /** this visit, for the other one; the same for the server alone: it gives the seat back after an interruption. A page that is loaded again is somebody new. */
   private me = some(); private key = some(); private peer = ''; private patience: ReturnType<typeof setTimeout> | undefined;
   private pc: RTCPeerConnection | null = null; private quick: RTCDataChannel | null = null; private firm: RTCDataChannel | null = null; private early: RTCIceCandidateInit[] = []; private broken: ReturnType<typeof setTimeout> | undefined; private retry: ReturnType<typeof setTimeout> | undefined; private tries = 0;
@@ -68,26 +77,30 @@ export class Link implements Line {
   private get straight() { return this.quick?.readyState === 'open' && this.firm?.readyState === 'open'; }
   /** It is the one that is taken. */
   get direct() { return this.near || (this.straight && !(this.around && this.ws?.readyState === 1)); }
+  /** The server has given this page a seat, even if the other browser has not said hello yet. */
+  get seated() { return this.ws?.readyState === 1 && this.seat >= 0; }
   /** What it is without another one. */
-  private get idle(): LinkState { return this.ws?.readyState !== 1 ? 'off' : this.full ? 'full' : 'alone'; }
+  private get idle(): LinkState { return this.ws?.readyState !== 1 ? 'off' : this.full ? 'full' : this.seated ? 'alone' : 'opening'; }
 
   // ---------------------------------------------------------------- the server
   private open() {
-    if (this.over || this.away) return; const u = new URL(PLACE, location.href); u.protocol = u.protocol.replace('http', 'ws'); u.search = `?room=${this.code}&key=${this.key}&wait=1${this.like ? '&side=1' : ''}`; u.hash = ''; let ws: WebSocket; try { ws = new WebSocket(u); } catch { this.later(); return; } this.ws = ws; ws.binaryType = 'arraybuffer';
-    ws.onopen = () => { if (ws === this.ws) { this.said = ''; this.tells(); } }; ws.onmessage = e => { if (ws !== this.ws) return; if (typeof e.data !== 'string') { this.row(e.data); return; } const o = read(e.data.slice(1)); if (!o) return; if (e.data[0] === '!') this.server(o); else this.hand(o); };
-    ws.onclose = e => { if (ws !== this.ws) return; this.ws = null; this.full = null; this.waiting = 0; if (e.code === 4008) { this.aways(); return; } const full = e.code === 4001; if (this.peer) this.waits(); else this.set(full ? 'full' : 'off'); this.later(full ? 4000 : undefined); };
+    if (this.over || this.away) return; const u = new URL(PLACE, location.href); u.protocol = u.protocol.replace('http', 'ws'); u.search = `?room=${this.code}&key=${this.key}&wait=1${this.like ? '&side=1' : ''}`; u.hash = ''; let ws: WebSocket; try { ws = new WebSocket(u); } catch { if (!this.peer) this.set('off'); this.later(); return; } this.ws = ws; ws.binaryType = 'arraybuffer';
+    const closed = (code = 0) => { if (ws !== this.ws) return; this.opening.done(); this.ws = null; this.full = null; this.waiting = 0; if (code === 4008) { this.aways(); return; } const full = code === 4001; if (this.peer) this.waits(); else this.set(full ? 'full' : 'off'); this.later(full ? 4000 : undefined); };
+    this.seat = -1; this.opening.start(() => { closed(); ws.close(); }); // the close event itself may take a long time
+    ws.onopen = () => { if (ws === this.ws) { this.opening.opened(); this.said = ''; this.tells(); } }; ws.onmessage = e => { if (ws !== this.ws) return; if (typeof e.data !== 'string') { this.row(e.data); return; } const o = read(e.data.slice(1)); if (!o) return; if (e.data[0] === '!') this.server(o); else if (this.seated) this.hand(o); };
+    ws.onclose = e => closed(e.code);
   }
   private later(ms = this.wait) { if (this.over) return; clearTimeout(this.timer); this.timer = setTimeout(() => this.open(), ms); this.wait = Math.min(this.wait * 1.7, SELDOM); }
   private server(o: any) {
-    if (o.k === 'room') { this.wait = AGAIN; this.full = null; if (Array.isArray(o.ice)) this.servers = o.ice; this.seat = o.side ? 1 : 0; if (!this.peer) { this.side = this.seat; if (o.there && this.state === 'full') this.set('opening'); } if (o.there) this.say({ h: this.me }); else if (this.peer) this.waits(); else this.set('alone'); }
-    else if (o.k === 'full') { this.wait = AGAIN; this.full = { names: Array.isArray(o.names) ? o.names.slice(0, 2).map(cleanName) : [], racing: o.racing === true, ahead: Number(o.ahead) || 0 }; if (!this.peer) this.set('full'); } else if (o.k === 'line') this.waiting = Number(o.n) || 0;
-    else if (o.k === 'came') this.say({ h: this.me }); else if (o.k === 'gone' && this.peer) this.waits();
+    if (o.k === 'room' && (o.side === 0 || o.side === 1) && typeof o.there === 'boolean') { this.opening.done(); this.wait = AGAIN; this.full = null; if (Array.isArray(o.ice)) this.servers = o.ice; this.seat = o.side; if (!this.peer) { this.side = this.seat; if (o.there) this.set('opening'); } if (o.there) this.say({ h: this.me }); else if (this.peer) this.waits(); else this.set('alone'); }
+    else if (o.k === 'full' && Array.isArray(o.names)) { this.opening.done(); this.wait = AGAIN; this.full = { names: o.names.slice(0, 2).map(cleanName), racing: o.racing === true, ahead: Number(o.ahead) || 0 }; if (!this.peer) this.set('full'); } else if (o.k === 'line') this.waiting = Number(o.n) || 0;
+    else if (o.k === 'came') this.say({ h: this.me }); else if (o.k === 'gone') { if (this.peer) this.waits(); else if (this.seated) this.set('alone'); }
   }
   /** Who sits here and what the race is doing. */
   is(name: string, at: string) { if (name === this.self.name && at === this.self.at) return; this.self.name = name; this.self.at = at; this.tells(); }
   private tells = () => { const t = '!' + JSON.stringify({ k: 'me', ...this.self, seen: !document.hidden }); if (this.ws?.readyState !== 1 || t === this.said) return; this.said = t; this.ws.send(t); };
   /** Out of the room. */
-  private aways() { if (this.away) return; this.away = true; clearTimeout(this.timer); if (this.peer) this.farewell(); goodbye(`?room=${this.code}&key=${this.key}`); const w = this.ws; this.ws = null; w?.close(); this.lost(); this.set('off'); }
+  private aways() { if (this.away) return; this.away = true; this.opening.done(); clearTimeout(this.timer); if (this.peer) this.farewell(); goodbye(`?room=${this.code}&key=${this.key}`); const w = this.ws; this.ws = null; w?.close(); this.lost(); this.set('off'); }
   /** Takes a place in the room again, or one in the line. */
   back() { if (!this.away) return; this.away = false; this.wait = AGAIN; this.air?.postMessage({ f: this.me, opened: 1 }); this.set('opening'); this.open(); }
   /** Over the server, whatever the straight way does. */
@@ -108,7 +121,7 @@ export class Link implements Line {
   }
   /** His line is dead or our own one. Perhaps he comes back in a moment. */
   private waits() { if (this.straight) return; if (this.near) this.aside({ q: 1 }); this.patience ??= setTimeout(() => { this.patience = undefined; if (this.straight || (this.near && performance.now() - this.nearAt < SILENT)) return; this.lost(); this.set(this.idle); }, PATIENCE); }
-  private lost() { clearInterval(this.asks); clearTimeout(this.patience); clearTimeout(this.retry); this.patience = undefined; this.drop(); this.near = false; if (!this.peer) return; this.peer = ''; this.to?.gone(); this.ears?.gone(); }
+  private lost() { clearInterval(this.asks); clearTimeout(this.patience); clearTimeout(this.retry); clearTimeout(this.receipt); this.patience = this.receipt = undefined; this.drop(); this.near = false; if (!this.peer) return; this.peer = ''; this.to?.gone(); this.ears?.gone(); }
 
   /** Is the other one a page of the same browser? Then neither the server nor the network is needed. */
   private listens() {
@@ -168,7 +181,7 @@ export class Link implements Line {
   /** On every way that there is. */
   private farewell() { const t = '{"b":1}'; if (this.near) this.aside({ s: t }); if (this.straight) this.firm!.send(t); this.say({ b: 1 }); }
   /** The page goes away, or the player leaves. The other one is told. */
-  dispose() { if (this.over) return; if (this.peer) this.farewell(); this.over = true; goodbye(`?room=${this.code}&key=${this.key}`); this.air?.close(); this.air = null; this.near = false; document.removeEventListener('visibilitychange', this.tells); clearInterval(this.asks); clearTimeout(this.timer); clearTimeout(this.patience); clearTimeout(this.retry); removeEventListener('pagehide', this.bye); const w = this.ws; this.ws = null; w?.close(); const pc = this.pc; if (this.straight) { this.pc = this.quick = this.firm = null; this.sounds(); setTimeout(() => pc?.close(), 300); } else this.drop(); }
+  dispose() { if (this.over) return; this.opening.done(); if (this.peer) this.farewell(); this.over = true; goodbye(`?room=${this.code}&key=${this.key}`); this.air?.close(); this.air = null; this.near = false; document.removeEventListener('visibilitychange', this.tells); clearInterval(this.asks); clearTimeout(this.timer); clearTimeout(this.patience); clearTimeout(this.retry); clearTimeout(this.receipt); clearTimeout(this.broken); removeEventListener('pagehide', this.bye); const w = this.ws; this.ws = null; w?.close(); const pc = this.pc; if (this.straight) { this.pc = this.quick = this.firm = null; this.sounds(); setTimeout(() => pc?.close(), 300); } else this.drop(); }
 }
 /** A text of the other side; null = nothing that could be meant. */
 function read(s: string): any { try { const o = JSON.parse(s); return o && typeof o === 'object' ? o : null; } catch { return null; } }

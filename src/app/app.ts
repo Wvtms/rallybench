@@ -11,6 +11,7 @@ import { Radio } from '../audio/radio';
 import { Game } from '../game/game';
 import { Race, type RaceView } from '../game/race';
 import { contactOf, type Contact } from '../net/contact';
+import { OpponentArrival } from '../net/arrival';
 import { Link } from '../net/link';
 import { Online } from '../net/online';
 import { Seek } from '../net/seek';
@@ -25,16 +26,17 @@ import type { RaceDesk } from '../ui/race';
 import { VoiceWatch } from '../ui/voice';
 import { setMicrophones } from '../ui/voice_rows';
 import { Track, WideTrack } from '../world/track';
-import { WIDE } from '../world/wide';
+import { selectWidth, WIDE } from '../world/wide';
 import { Files } from './files';
 import { FilmMoment } from './film';
 import type { Moment, Opponent } from './frame';
 import { Loading, nextFrame } from './loading';
 import { builtIn, onWindows } from './machine';
 import { Pace, PRESETS, shares } from './pace';
-import type { Params } from './params';
+import type { TexturePool } from './gate';
+import { readParams, type Params } from './params';
 import { Robot } from './robot';
-import { Scene } from './scene';
+import { preloadParts, Scene } from './scene';
 import { Sound } from './sound';
 import { Stats } from './stats';
 
@@ -42,8 +44,6 @@ declare global { interface Window { __ready?: boolean; __fail?: string; __stats?
 
 /** pixels of the output while the page loads */
 const MODERATE = 1920 * 1080;
-/** seconds after which a stranger who was found and does not come is given up */
-const PATIENCE = 40;
 /** What was chosen about contact between the cars in a room, and by whom. It is kept as long as the tab is open: for a page that is loaded again, and on the way from the search to the page of the race. */
 type Terms = [Contact, RaceView['touchBy']];
 const TERMS = 'trollvei84.room', mine = (c: Contact): Terms => [c, c === 'auto' ? '' : 'me'];
@@ -52,80 +52,186 @@ const keep = (room: string, [c, by]: Terms) => { try { if (c === 'auto') session
 /** pictures that are drawn when something has changed while the game stands still: the anti-aliasing needs some to settle */
 const SETTLE = 24;
 
+/** One active game per tab. Only graphics, sound and the immutable route survive a change of mode. */
+interface Parked {
+  scene: Scene; track: Track; sound: Sound; cost: Pace['cost']; screen: string; period: number;
+}
+class Session {
+  gpu?: Gpu;
+  manifest?: Files;
+  lost: (reason: string) => void = () => {};
+  readonly textures: TexturePool = new Map();
+  parked?: Parked;
+  stage?: Awaited<ReturnType<typeof Track.prepare>>;
+  wide?: Track;
+
+  async device() { return this.gpu ??= await initGpu(reason => this.lost(reason)); }
+
+  /** While looking for a rival, prepare the collision map without changing the active road. */
+  prepareRace() {
+    if (!this.stage || this.parked || this.wide) return;
+    const last = Track.last;
+    try { this.wide = this.stage(WideTrack); } finally { Track.last = last; }
+  }
+}
+
 export class App {
-  settings: Settings; readonly pace = new Pace(); readonly sound = new Sound(); ui: UI | null = null; gpu!: Gpu; scene!: Scene; track!: Track; stats!: Stats; game: Game | null = null; /** the online race of this page (?race=ABC234) and the line to the other player */ race: Race | null = null; link: Link | null = null; /** the search for an opponent whom nobody knows */ readonly seek = new Seek(); /** the two of a race can talk to each other */ readonly voice = new Voice(new Radio()); private watch: VoiceWatch | null = null; film: FilmMoment | null = null; times: Record<string, number> = {}; readonly files = new Files('assets/');
+  settings: Settings; readonly pace = new Pace(); sound = new Sound(); ui: UI | null = null; gpu!: Gpu; scene!: Scene; track!: Track; stats!: Stats; game: Game | null = null; /** the online race of this page (?race=ABC234) and the line to the other player */ race: Race | null = null; link: Link | null = null; /** the search for an opponent whom nobody knows */ readonly seek = new Seek(); /** the two of a race can talk to each other */ readonly voice = new Voice(new Radio()); private watch: VoiceWatch | null = null; film: FilmMoment | null = null; times: Record<string, number> = {}; readonly files = new Files('assets/');
   private robot: Robot | null = null; private raf = 0; private last = 0; private lastDraw = 0; private time = 0; private since = 0; private pictures = 0; private settle = SETTLE; private dead = false; private faults = 0; private phase: Phase | '' = ''; private idleMouse = 0; private wake: WakeLockSentinel | null = null; private outside = mat4.create(); /** the look of the damaged car has arrived */ private damaged: Promise<void> = Promise.resolve();
 
-  constructor(readonly canvas: HTMLCanvasElement, readonly p: Params) {
+  private readonly life = new AbortController();
+  private readonly events = { signal: this.life.signal };
+  private restored = false;
+  private switching = false;
+  private screen = '';
+
+  constructor(readonly canvas: HTMLCanvasElement, readonly p: Params, private session = new Session()) {
+    session.lost = r => this.lost(r);
+    if (p.ui && !p.test) addEventListener('popstate', () => this.change(location.href, true), this.events);
     this.settings = p.ui && !p.test ? loadSettings() : { ...DEFAULT_SETTINGS }; if (p.quality) this.settings.quality = p.quality; if (p.grain !== null) this.settings.grain = p.grain;
     canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:none;outline:none';
-    if (p.ui) this.ui = new UI(document.body, this.settings, { start: () => this.go(() => this.game?.start()), restart: () => this.go(() => this.game?.restart()), resume: () => this.go(() => this.game?.resume()), menu: () => this.game?.toMenu(), replay: () => this.game?.replay(), settings: s => this.use(s), fullscreen: () => this.fullscreen(), friend: c => { const code = newCode(); void this.voice.takes(code).then(() => { location.href = '?race=' + code + (c === 'auto' ? '' : '&contact=' + c); }); } }, { test: p.test || undefined, race: p.race !== null && !p.test ? this.desk() : null, seek: this.seek, voice: p.test ? null : this.voice }); if (this.ui && !p.test) this.talk(this.ui);
+    if (p.ui) this.ui = new UI(document.body, this.settings, { start: () => this.go(() => this.game?.start()), restart: () => this.go(() => this.game?.restart()), resume: () => this.go(() => this.game?.resume()), menu: () => this.game?.toMenu(), replay: () => this.game?.replay(), settings: s => this.use(s), fullscreen: () => this.fullscreen(), friend: c => { const code = newCode(); void this.voice.takes(code).then(() => { this.change('?race=' + code + (c === 'auto' ? '' : '&contact=' + c)); }); } }, { test: p.test || undefined, race: p.race !== null && !p.test ? this.desk() : null, seek: this.seek, voice: p.test ? null : this.voice }); if (this.ui && !p.test) this.talk(this.ui);
     if (p.ui && !p.test) this.search(); Online.where = () => { const G = this.game; return G && (G.phase === 'drive' || G.phase === 'countdown') ? (G.car.s - START) / (FINISH - START) : null; };
   }
 
+  private display() { return [this.canvas.clientWidth, this.canvas.clientHeight, devicePixelRatio, this.settings.maxPixels].join('/'); }
+
+  /** A race has a different road, shaders and physics. Switch all three together between loops. */
+  private async change(url: string, back = false) {
+    if (this.switching || this.dead) return;
+    const target = new URL(url, location.href), wide = target.searchParams.has('race');
+    const normal = (u: URL) => [...u.searchParams.keys()].every(k => ['race', 'random', 'side', 'contact', 'way'].includes(k));
+    if (!this.ui || !this.raf || !this.game || !this.gpu.bc || this.scene.missing.length || wide === WIDE || !normal(target) || (!back && !normal(new URL(location.href)))) {
+      if (back) location.reload(); else location.assign(url);
+      return;
+    }
+    this.switching = true;
+    try {
+      if (!back) history.pushState(null, '', target);
+      this.stop();
+      // Damage builds mode-specific pipelines after the menu is shown. Finish before changing width.
+      await this.damaged;
+      if (location.href !== target.href) { location.reload(); return; }
+      this.ui.dispose(); this.scene.park();
+      const session = this.session, saved = session.parked;
+      session.parked = { scene: this.scene, track: this.track, sound: this.sound, cost: this.pace.cost, period: this.pace.period, screen: this.screen };
+      selectWidth(wide);
+      window.__ready = false; window.__fail = undefined;
+      const next = new App(this.canvas, readParams(), session);
+      await next.start(saved);
+    } catch (e) { console.warn('mode change:', e); location.assign(target.href); }
+  }
+
   // ---------------------------------------------------------------- start
-  async start() {
-    try { await this.load(); this.begin(); setTimeout(() => this.files.tidy(), 3000); } catch (e) { this.fail(e); }
+  async start(saved?: Parked) {
+    try {
+      await this.load(saved); this.begin();
+      if (!saved) setTimeout(() => this.files.tidy(), 3000);
+    } catch (e) {
+      if (this.session.parked) { console.warn('retrying in a fresh page:', e); location.reload(); }
+      else this.fail(e);
+    }
   }
   private fail(e: unknown) {
     console.error(e); window.__fail = e instanceof Unsupported ? e.message : e instanceof Error ? e.stack || e.message : String(e); this.stop();
     if (e instanceof Unsupported) this.ui?.unsupported(e.message); else this.ui?.fatal('The game could not be started', /^Error: \d{3} /.test(String(e)) ? 'A part of the game did not arrive. Check the connection and load the page again.' : String(e instanceof Error ? e.message : e));
   }
-  private lost(reason: string) { if (this.dead) return; window.__fail = 'device lost: ' + reason; this.stop(); this.ui?.deviceLost(reason); }
-  private stop() { this.dead = true; cancelAnimationFrame(this.raf); this.sound.hide(true); this.link?.dispose(); this.seek.stop(); this.voice.end(); this.watch?.dispose(); }
-
-  private async load() {
-    const p = this.p; const loading = new Loading((x, step, detail) => this.ui?.loading(x, step, detail), () => this.files.note, () => this.files.online); this.times = loading.times; if (!navigator.gpu) throw new Unsupported('This browser has no WebGPU.'); const gpu = this.gpu = await initGpu(r => this.lost(r)), loader = this.files; loader.onProgress = loading.arrived; await loader.init();
-    const track = this.track = await loading.run('Stage', 2, async () => { const [a, b] = await Promise.all([loader.pack('stage/track.pack'), loader.pack('stage/run.pack')]), [x, y, z] = await Promise.all([a.get('x'), a.get('y'), a.get('z')]); this.ui?.setTrack(x, y, z, a.meta.length); return (WIDE ? WideTrack : Track).from(a, b); }); if (this.ui) this.ui.board = () => fingerprint(track);
-    const S = this.scene = new Scene(gpu, this.canvas, track, p, { w: p.w, h: p.h }); if (p.car) S.R.car.car.folder = p.car; this.stats = new Stats(S.R, this.pace); this.hooks();
-    await Promise.all([S.load(loader, loading, p.no), p.audio ? loading.tryRun('Sound', 1, () => this.sound.load(loader, WIDE)) : null]);
-    if (p.film !== null) { this.film = new FilmMoment(track, p.shot); await this.settleSize(); return; }
-    this.game = new Game(track, null, this.settings); this.game.counts = !p.test && p.race === null; if (p.cam) this.game.camera = this.game.menuCamera = p.cam; await loading.run('Shaders', 2, () => this.warmUp(x => loading.part('Shaders', x))); if (p.race !== null) this.meet(); this.use(this.settings); loader.release();
+  private lost(reason: string) { if (this.dead) return; if (this.session.parked) { this.stop(); location.reload(); return; } window.__fail = 'device lost: ' + reason; this.stop(); this.ui?.deviceLost(reason); }
+  private stop() {
+    this.dead = true; cancelAnimationFrame(this.raf); this.life.abort(); this.game?.input.dispose();
+    this.sound.hide(true); this.link?.dispose(); this.seek.dispose(); this.voice.end(); this.watch?.dispose();
+    this.wake?.release().catch(() => {}); if (this.title !== null) document.title = this.title;
   }
 
+  private async load(saved?: Parked) {
+    const p = this.p, session = this.session, loader = this.files;
+    const loading = new Loading((x, step, detail) => this.ui?.loading(x, step, detail), () => loader.note, () => loader.online);
+    this.times = loading.times;
+    if (!navigator.gpu) throw new Unsupported('This browser has no WebGPU.');
+    if (saved) {
+      this.gpu = session.gpu!; this.scene = saved.scene; this.track = Track.last = saved.track;
+      this.sound = saved.sound; this.restored = true;
+    } else {
+      loader.onProgress = loading.arrived; preloadParts(p.no);
+      [this.gpu] = await Promise.all([session.device(), session.manifest ? loader.reuse(session.manifest) : loader.init()]);
+      session.manifest ??= loader;
+      this.track = await loading.run('Stage', 2, async () => {
+        if (!session.stage) {
+          const [a, b] = await Promise.all([loader.pack('stage/track.pack'), loader.pack('stage/run.pack')]);
+          session.stage = await Track.prepare(a, b);
+        }
+        const track = WIDE && session.wide ? session.wide : session.stage(WIDE ? WideTrack : Track);
+        session.wide = undefined; return Track.last = track;
+      });
+      this.scene = new Scene(this.gpu, this.canvas, this.track, p, { w: p.w, h: p.h });
+      if (p.car) this.scene.R.car.car.folder = p.car;
+    }
+    const S = this.scene, track = this.track;
+    if (this.ui) { this.ui.setTrack(...track.centreLine); this.ui.board = () => fingerprint(track); }
+    this.stats = new Stats(S.R, this.pace); this.hooks();
+    if (!saved) await Promise.all([S.load(loader, loading, p.no, session.textures, session.parked?.scene), p.audio ? loading.tryRun('Sound', 1, () => this.sound.load(loader, WIDE)) : null]);
+    if (session.parked && S.missing.length) throw Error('Incomplete stage after switching mode');
+    if (p.film !== null) { this.film = new FilmMoment(track, p.shot); await this.settleSize(); this.loaded(); return; }
+    this.game = new Game(track, null, this.settings); this.game.counts = !p.test && p.race === null;
+    if (p.cam) this.game.camera = this.game.menuCamera = p.cam;
+    if (saved?.cost && saved.screen === this.display()) {
+      this.pace.period = saved.period; this.preset(); this.pace.learn(saved.cost); this.choose(); this.preset();
+      S.fit(this.settings.maxPixels, this.pace.size, this.pace.scale, performance.now());
+    } else await loading.run('Shaders', 2, () => this.warmUp(x => loading.part('Shaders', x)));
+    this.screen = this.display();
+    if (p.race !== null) this.meet();
+    this.use(this.settings); if (saved) this.sound.hide(document.hidden);
+  }
+  private loaded() { this.scene.loaded(); this.files.onProgress = () => {}; this.files.release(); }
+
   /** name of the own driver in an online race; how far this page is with loading */
-  private who = ''; private part = 0; /** the server has brought the two together */ private random = false; /** seconds that nobody has come to a race with a stranger; look for the next one as soon as somebody looks at this page */ private alone = 0; private onward = false; /** contact between the cars in this room, as it was chosen last */ private terms: Terms = mine('auto');
+  private who = ''; private part = 0; /** the server has brought the two together */ private random = false; private arrival = new OpponentArrival(); private onward = false; /** contact between the cars in this room, as it was chosen last */ private terms: Terms = mine('auto');
   /** Into a room, '' = none yet, this page looks for an opponent. The code stands in the address, so that the page can be loaded again and the link can be copied from there. The page itself stays: only the line is a new one. */
   private enterRoom(code: string, random = !code, side = 0, terms = mine('auto')) {
     const u = new URL(location.href), q = u.searchParams; q.set('race', code || 'any'); if (random && code) q.set('random', '1'); else q.delete('random'); if (side) q.set('side', '1'); else q.delete('side'); q.delete('contact'); if (u.href !== location.href) history.replaceState(null, '', u);
-    this.voice.enter(code, random); this.link?.dispose(); this.random = random; this.alone = 0; this.onward = false; this.link = code ? new Link(code, random, side) : null; this.link?.voices(this.voice); this.link?.loads(this.part, this.who); this.link?.is(this.who, 'lobby'); this.terms = terms; keep(code, terms); this.race?.alone(...terms); this.listen();
+    this.voice.enter(code, random); this.link?.dispose(); this.random = random; this.arrival.reset(); this.onward = false; this.link = code ? new Link(code, random, side) : null; this.link?.voices(this.voice); this.link?.loads(this.part, this.who); this.link?.is(this.who, 'lobby'); this.terms = terms; keep(code, terms); this.race?.alone(...terms); this.listen();
   }
   /** What the interface needs of the race. The room is entered at once: the friend sees that somebody comes while the stage is still loading. */
   private desk(): RaceDesk {
-    const p = this.p, none: RaceView = { there: 'nobody', name: '', ready: false, ping: 0, direct: false, me: false, other: false, no: false, starts: 0, choice: 'auto', touch: true, touchBy: '', fit: true, gap: null, fines: 0, progress: 0, hits: false, silent: false, result: null, left: false, rival: '' }, app = this; if (p.way) { Link.ways.near = p.way === 'near'; Link.ways.straight = p.way !== 'served'; }
-    addEventListener('pageshow', e => { if (e.persisted) location.reload(); }); const room = p.any ? '' : p.race || newCode(); this.enterRoom(room, p.any || p.random, p.side, p.contact === 'auto' ? recall(room) ?? undefined : mine(p.contact));
+    const p = this.p, none: RaceView = { there: 'nobody', name: '', ready: false, ping: 0, direct: false, me: false, other: false, no: false, starts: 0, choice: 'auto', touch: true, touchBy: '', fit: true, gap: null, fines: 0, progress: 0, hits: false, silent: false, result: null, left: false, rival: '' }, app = this; Link.ways.near = !p.way || p.way === 'near'; Link.ways.straight = p.way !== 'served';
+    addEventListener('pageshow', e => { if (e.persisted) location.reload(); }, this.events); const room = p.any ? '' : p.race || newCode(); this.enterRoom(room, p.any || p.random, p.side, p.contact === 'auto' ? recall(room) ?? undefined : mine(p.contact));
     // while the page loads it knows already what is agreed here: from the own choice, or from the other one, who has told it to the race that does not exist yet
     const early = () => { const o = app.link?.unheard('touch'), [c, by] = o ? [contactOf(o.c), o.by === 1 ? 'me' : 'he'] as Terms : app.terms; none.choice = c; none.touchBy = c === 'auto' ? '' : by; none.fit = o?.fit !== false; none.touch = c === 'auto' ? none.fit : c === 'on'; return none; };
     return { get code() { return app.link?.code ?? ''; }, get address() { return `${location.origin}${location.pathname}?race=${app.link?.code ?? 'any'}`; }, get link() { return app.link?.state ?? 'opening'; }, get side() { return app.link?.side ?? 0; }, get state() { return app.race?.state ?? 'lobby'; }, get view() { return app.race?.view ?? early(); }, get far() { return app.link?.far ?? 0; }, get name() { return app.race?.view.name || app.link?.who || ''; }, loads: part => { app.part = part; app.link?.loads(part, app.who); },
       get random() { return app.random; }, seek: this.seek, get full() { return app.link?.full ?? null; }, get waiting() { return app.link?.waiting ?? 0; }, get away() { return app.link?.away ?? false; }, back: () => app.link?.back(), decline: () => app.race?.decline(), next: () => app.next(), fresh: c => { app.seek.stop(); app.enterRoom(newCode(), false, 0, mine(c ?? 'auto')); }, touch: c => { if (app.race) app.race.choose(c); else keep(app.link?.code ?? '', app.terms = mine(c)); },
-      ready: on => app.go(() => app.race?.ready(on)), lobby: () => app.race?.lobby(), leave: () => location.assign(location.pathname), called: n => { app.who = n; app.race?.called(n); app.seek.called(n); app.link?.loads(app.part, n); app.link?.is(n, app.race?.state ?? 'lobby'); } };
+      ready: on => app.go(() => app.race?.ready(on)), lobby: () => app.race?.lobby(), leave: () => app.change(location.pathname), called: n => { app.who = n; app.race?.called(n); app.seek.called(n); app.link?.loads(app.part, n); app.link?.is(n, app.race?.state ?? 'lobby'); } };
   }
   /** The voice chat: its place in the settings, its keys, and the sign in the corner. On the page of the game for one only the switch stands there as it stood the last time; nobody is asked for a microphone, nothing is opened. */
   private talk(ui: UI) {
-    const V = this.voice, names = () => { V.devices().then(d => setMicrophones(d, this.settings.microphone)); }; V.onknown = names; names(); navigator.mediaDevices?.addEventListener?.('devicechange', names); V.onmode = t => { if (t === this.settings.talk) return; const s: Settings = { ...this.settings, talk: t }; this.settings = s; ui.setSettings(s); saveSettings(s); };
-    if (this.p.race === null) V.menu(); else { this.watch = new VoiceWatch(ui, V, () => this.settings.talkKey); document.addEventListener('visibilitychange', () => V.seen(!document.hidden)); } V.settings(this.settings);
+    const V = this.voice, names = () => { V.devices().then(d => { if (!this.dead) setMicrophones(d, this.settings.microphone); }); }; V.onknown = names; names(); navigator.mediaDevices?.addEventListener?.('devicechange', names, this.events); V.onmode = t => { if (t === this.settings.talk) return; const s: Settings = { ...this.settings, talk: t }; this.settings = s; ui.setSettings(s); saveSettings(s); };
+    if (this.p.race === null) V.menu(); else { this.watch = new VoiceWatch(ui, V, () => this.settings.talkKey); document.addEventListener('visibilitychange', () => V.seen(!document.hidden), this.events); } V.settings(this.settings);
   }
   /** Out of the room and on with the search. The page stays as it is, the next room comes to it. lost = the one who was found has not come, or has gone again before the race. */
   private next(lost = false) { const was = this.link?.code ?? ''; this.enterRoom(''); this.seek.start(this.who, loadContact(), was); if (lost) this.seek.view.news = 'lost'; }
   /** Something has happened while nobody looks at this page: its tab tells it. */
-  private ring(text: string) { if (!document.hidden) return; this.ui?.bell(); const old = this.title ??= document.title, back = () => { if (document.hidden) return; document.title = old; document.removeEventListener('visibilitychange', back); }; document.title = text; document.addEventListener('visibilitychange', back); }
+  private ring(text: string) { if (!document.hidden) return; this.ui?.bell(); const old = this.title ??= document.title, back = () => { if (document.hidden) return; document.title = old; document.removeEventListener('visibilitychange', back); }; document.title = text; document.addEventListener('visibilitychange', back, this.events); }
   private title: string | null = null;
   /** The race for two is ready; from now on the other player is heard. */
-  private meet() { const R = this.race = new Race(this.game!); R.eyes = () => !document.hidden; R.called(this.who); document.addEventListener('visibilitychange', () => R.looked()); this.game!.toMenu(); R.alone(...this.terms); this.listen(); }
+  private meet() { const R = this.race = new Race(this.game!); R.eyes = () => !document.hidden; R.called(this.who); document.addEventListener('visibilitychange', () => { this.arrival.reset(); R.looked(); }, this.events); this.game!.toMenu(); R.alone(...this.terms); this.listen(); }
   /** A page that nobody sees gets no pictures, but the race goes on with every word from him. */
   private listen() {
     const R = this.race, L = this.link; if (!R) return; R.random = this.random; const wake = () => { if (!document.hidden) return; R.wake(); L?.is(this.who, R.state); if (R.state === 'go') this.ring('The race starts'); }, dress = () => { this.scene.R.car.wear(L?.side === 1); }; dress();
-    L?.listen({ state: dress, linked: (line, side) => { dress(); this.alone = 0; R.arrives(); R.linked(line, side); this.ring(this.random ? 'Your opponent is here' : 'Your friend is here'); }, gone: () => { if (this.random && R.state !== 'race' && R.state !== 'over') this.onward = true; R.leaves(); }, heard: m => { R.heard(m); wake(); }, told: o => { R.told(o); wake(); } });
+    L?.listen({ state: dress, linked: (line, side) => { dress(); this.arrival.reset(); this.onward = false; R.arrives(); R.linked(line, side); this.ring(this.random ? 'Your opponent is here' : 'Your friend is here'); }, gone: () => { if (this.random && R.state !== 'race' && R.state !== 'over') this.onward = true; R.leaves(); }, heard: m => { R.heard(m); wake(); }, told: o => { R.told(o); wake(); } });
   }
   /** Once per picture on the page of a race: the server hears what this page does; a stranger who does not come is not waited for. */
-  private attend(dt: number) {
-    const R = this.race!, L = this.link, v = R.view, T = this.terms; L?.is(this.who, R.state); if (v.choice !== T[0] || v.touchBy !== T[1]) { this.terms = [v.choice, v.touchBy]; keep(L?.code ?? '', v.touchBy === 'me' ? this.terms : mine('auto')); } if (!this.random || !L) return; if (R.view.there === 'nobody' && R.state === 'lobby' && L.state === 'alone') this.alone += dt; else this.alone = 0; if (this.onward || this.alone > PATIENCE) this.next(true);
+  private attend() {
+    const R = this.race!, L = this.link, v = R.view, T = this.terms; L?.is(this.who, R.state); if (v.choice !== T[0] || v.touchBy !== T[1]) { this.terms = [v.choice, v.touchBy]; keep(L?.code ?? '', v.touchBy === 'me' ? this.terms : mine('auto')); } if (!this.random || !L || document.hidden) return; if (this.onward || this.arrival.expired(R, L)) this.next(true);
   }
   /** Somebody was found, or the two have agreed. */
   private search() {
-    const S = this.seek, page = this.p.race !== null; S.onroom = (code, side, contact) => { const terms: Terms = [contact, contact === 'auto' ? '' : S.contact === contact ? 'me' : 'he']; if (page) { S.stop(); this.enterRoom(code, true, side, terms); return; } keep(code, terms); location.assign(`${location.pathname}?race=${code}&random=1${side ? '&side=1' : ''}`); };
+    const S = this.seek, page = this.p.race !== null;
+    if (!page) S.onstart = () => {
+      const prepare = () => { if (!this.dead && S.view.state !== 'off' && this.game?.phase === 'menu') this.session.prepareRace(); };
+      if (window.requestIdleCallback) window.requestIdleCallback(prepare); else setTimeout(prepare, 0);
+    };
+    S.onroom = (code, side, contact) => { const terms: Terms = [contact, contact === 'auto' ? '' : S.contact === contact ? 'me' : 'he']; if (page) { S.stop(); this.enterRoom(code, true, side, terms); return; } keep(code, terms); this.change(`${location.pathname}?race=${code}&random=1${side ? '&side=1' : ''}`); };
     // on the page of a race everybody waits only for this; in the solo game somebody may be in the middle of a drive and is asked
-    S.onfound = () => { this.ring('Opponent found'); if (page) { if (!document.hidden) S.yes(); return; } const G = this.game; if (G && (G.phase === 'drive' || G.phase === 'countdown')) G.pause(); }; document.addEventListener('visibilitychange', () => { if (page && !document.hidden) S.yes(); }); if (page && this.p.any) S.start(this.who, loadContact());
+    S.onfound = () => { this.ring('Opponent found'); if (page) { if (!document.hidden) S.yes(); return; } const G = this.game; if (G && (G.phase === 'drive' || G.phase === 'countdown')) G.pause(); }; document.addEventListener('visibilitychange', () => { if (page && !document.hidden) S.yes(); }, this.events); if (page && this.p.any) S.start(this.who, loadContact());
   }
 
   /** Everything that will be drawn is drawn once behind the loading screen: shaders are compiled, textures arrive, buffers get their size. */
@@ -171,9 +277,10 @@ export class App {
   private begin() {
     const p = this.p, G = this.game; if (this.dead) return;
     if (G) {
-      G.input.attach(window, this.canvas); const unlock = () => this.sound.unlock(); for (const e of ['keydown', 'pointerdown', 'touchend']) addEventListener(e, unlock, true); if (p.test) unlock();
-      addEventListener('keydown', e => { if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.ui?.modal) this.fullscreen(); }); document.addEventListener('visibilitychange', () => { this.sound.hide(document.hidden); this.pace.fresh(); this.last = 0; this.keepAwake(); }); addEventListener('blur', () => { if (!this.p.test && !G.input.analogSteer && !G.input.analogPedals) G.pause(); }); addEventListener('pointermove', () => { this.idleMouse = 0; });
-      if (p.auto) G.demo(p.s ?? undefined); else if (p.s !== null) { G.demo(p.s); G.auto = false; if (p.ghost) { this.stand(p.s + p.ghost); const c = new Float32Array(STATE_SIZE); storeCar(G.car, c, 0); loadCar(c, 0, this.parked = newCarState()); } this.stand(p.s); if (p.dmg) G.strike(p.dmg); } else if (p.keys) G.start(); if (p.keys) this.robot = new Robot(p.keys); this.ui?.ready(); this.damaged = this.scene.R.car.loadDamage(this.files).catch(e => console.warn('damage will not be seen:', String(e)));
+      G.input.attach(window, this.canvas); const unlock = () => this.sound.unlock(); for (const e of ['keydown', 'pointerdown', 'touchend']) addEventListener(e, unlock, { ...this.events, capture: true }); if (p.test) unlock();
+      addEventListener('keydown', e => { if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.ui?.modal) this.fullscreen(); }, this.events); document.addEventListener('visibilitychange', () => { this.sound.hide(document.hidden); this.pace.fresh(); this.last = 0; this.keepAwake(); }, this.events); addEventListener('blur', () => { if (!this.p.test && !G.input.analogSteer && !G.input.analogPedals) G.pause(); }, this.events); addEventListener('pointermove', () => { this.idleMouse = 0; }, this.events);
+      if (p.auto) G.demo(p.s ?? undefined); else if (p.s !== null) { G.demo(p.s); G.auto = false; if (p.ghost) { this.stand(p.s + p.ghost); const c = new Float32Array(STATE_SIZE); storeCar(G.car, c, 0); loadCar(c, 0, this.parked = newCarState()); } this.stand(p.s); if (p.dmg) G.strike(p.dmg); } else if (p.keys) G.start(); if (p.keys) this.robot = new Robot(p.keys); this.files.onProgress = () => {}; this.ui?.ready();
+      if (!this.restored) this.damaged = this.scene.R.car.loadDamage(this.files).catch(e => console.warn('damage will not be seen:', String(e))).finally(() => this.loaded());
     }
     this.raf = requestAnimationFrame(this.tick);
   }
@@ -191,7 +298,7 @@ export class App {
 
   private drawGame(now: number) {
     const G = this.game!, S = this.scene, p = this.p, t0 = performance.now(), real = this.last ? now - this.last : 1000 / 60; this.last = now; const dt = p.step ? 1 / p.step : Math.min(this.pace.smooth(real), 100) / 1000; this.since += dt; this.robot?.update(this.since);
-    G.input.enabled = !this.ui?.modal; const hudKey = G.input.actions; if (this.race) { this.race.update(dt); this.attend(dt); } else G.update(dt); if (hudKey.has('hud')) this.toggleHud(); const h: HudState = G.hud; if (h.phase !== this.phase) this.enter(h.phase); this.ui?.update(h, G.playRate); if (p.audio) this.sound.update(G, h, dt, G.flow === 0, S.wiperPhase, WIDE ? this.opponent() : null); this.sound.talk(this.voice.duck); G.input.talks = this.voice.view.talk === 'hold'; this.mouse(dt);
+    G.input.enabled = !this.ui?.modal; const hudKey = G.input.actions; if (this.race) { this.race.update(dt); this.attend(); } else G.update(dt); if (hudKey.has('hud')) this.toggleHud(); const h: HudState = G.hud; if (h.phase !== this.phase) this.enter(h.phase); this.ui?.update(h, G.playRate); if (p.audio) this.sound.update(G, h, dt, G.flow === 0, S.wiperPhase, WIDE ? this.opponent() : null); this.sound.talk(this.voice.duck); G.input.talks = this.voice.view.talk === 'hold'; this.mouse(dt);
     const sized = S.fit(this.settings.maxPixels, this.pace.size, this.pace.scale, now); if (sized) this.settle = SETTLE;
     // in the pause the picture stays as it is; it is drawn again only when something has changed
     const paused = h.phase === 'pause'; if (paused && this.settle <= 0) { this.lastDraw = 0; if (p.stats) this.stats.show(now); return; } if (paused) this.settle--; const step = paused ? 0 : dt * G.flow; this.time += step; S.frame.flow = G.flow;
@@ -220,7 +327,7 @@ export class App {
     const dt = 1 / 60, left = Math.max(0, p.frames - 1 - n), f = p.film! - (moving ? left * F.shot.fps * dt : 0); F.set(f); F.view.cut = n === 0; this.time = F.car.t; const t0 = performance.now(); S.draw(this.moment(F), F.hud, this.settings, this.time + (moving ? 0 : n * dt), dt, true); this.sent(); this.stats.add(this.lastDraw ? now - this.lastDraw : 0, performance.now() - t0, S.R.timer.ms['(gpu)'] ?? 0, F.car.s); this.lastDraw = now;
     if (p.stats) this.stats.show(now, `${F.name} ${f.toFixed(1)}  s ${F.car.s.toFixed(1)}`); if (++this.pictures === p.frames) this.ready();
   }
-  private ready() { this.damaged.then(() => this.scene.done()).then(nextFrame).then(() => { window.__ready = true; }); }
+  private ready() { this.damaged.then(() => this.scene.done()).then(nextFrame).then(() => { if (!this.dead) window.__ready = true; }); }
 
   // ---------------------------------------------------------------- changes
   private go(f: () => void) { f(); this.canvas.focus?.(); this.sound.unlock(); this.keepAwake(); }
@@ -232,7 +339,7 @@ export class App {
   /** The mouse pointer goes away while driving. */
   private mouse(dt: number) { const hide = !this.ui?.modal && (this.idleMouse += dt) > 1.5; const c = hide ? 'none' : ''; if (this.canvas.style.cursor !== c) this.canvas.style.cursor = c; }
   /** The screen must not go dark while somebody drives with a gamepad. */
-  private keepAwake() { const want = !document.hidden && (this.phase === 'drive' || this.phase === 'countdown' || this.phase === 'replay'); if (want && !this.wake) navigator.wakeLock?.request('screen').then(w => { this.wake = w; w.addEventListener('release', () => { this.wake = null; }); }).catch(() => {}); else if (!want && this.wake) { this.wake.release().catch(() => {}); this.wake = null; } }
+  private keepAwake() { const want = !document.hidden && (this.phase === 'drive' || this.phase === 'countdown' || this.phase === 'replay'); if (want && !this.wake) navigator.wakeLock?.request('screen').then(w => { if (this.dead) { w.release().catch(() => {}); return; } this.wake = w; w.addEventListener('release', () => { this.wake = null; }); }).catch(() => {}); else if (!want && this.wake) { this.wake.release().catch(() => {}); this.wake = null; } }
 
   /** Six seconds of slow pictures with the coarsest picture: perhaps the wrong graphics card is at work. Told once. */
   private slow(ms: number) { const P = this.pace; if (this.told || !P.live) return; this.slowFor = P.struggling ? this.slowFor + ms : Math.max(0, this.slowFor - ms); if (this.slowFor < 6000) return; this.told = true; const name = onWindows() ? builtIn(this.gpu) : null; if (name) this.ui?.slowGpu(name); }

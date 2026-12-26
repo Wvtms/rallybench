@@ -5,7 +5,7 @@ import { depthState, entry, layoutOf } from './layouts';
 import type { Renderer } from './renderer';
 import type { WorldPart, WorldView } from './parts';
 import { LENGTH, REACH, reflect, type End } from '../world/ends';
-import { WIDE, WIDE_CODE } from '../world/wide';
+import { WIDE, WIDE_CODE, onWidthChange } from '../world/wide';
 import { SHARED_GROUND } from './shared';
 import { wideLand, wideRoad, wideWater } from './wide';
 import { trackTexture, tracksCode } from './outside_tracks';
@@ -17,7 +17,8 @@ import landCode from './wgsl/land.wgsl?raw';
 import waterCode from './wgsl/water.wgsl?raw';
 
 /** Text of the shader module of the ground, without SHARED_GROUND in front of it. */
-export const GROUND_CODE = [rings, tracksCode(trackCode), WIDE_CODE, common, roadCode, landCode, waterCode].join('\n');
+export let GROUND_CODE: string;
+onWidthChange(() => { GROUND_CODE = [rings, tracksCode(trackCode), WIDE_CODE, common, roadCode, landCode, waterCode].join('\n'); });
 
 interface TexInfo { file: string; size: [number, number]; layers: number; srgb: boolean; compress?: boolean }
 interface RoadMeta { rows: number; cols: number; lods: { first: number; count: number; until: number }[] }

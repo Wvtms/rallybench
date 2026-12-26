@@ -42,7 +42,8 @@ export class CarLayer {
   }
 
   async load(loader: Loader) {
-    const R = this.R, d = R.gpu.device; await Promise.all(SETS.map(n => this.car.load(loader, R.textures, n).catch(e => console.warn('car part missing:', n, String(e))))); this.pose.load(); const cabin = await loader.pack(`${this.car.folder}/cabin.pack`).catch(() => null);
+    const R = this.R, d = R.gpu.device, shell = loader.pack(`${this.car.folder}/cabin.pack`);
+    await Promise.all(SETS.map(n => this.car.load(loader, R.textures, n, n === 'cabin' ? shell : undefined).catch(e => console.warn('car part missing:', n, String(e))))); this.pose.load(); const cabin = await shell.catch(() => null);
     if (cabin?.has('occ_vb')) {
       const ib = await cabin.get<Uint16Array | Uint32Array>('occ_ib'), h = shader(d, SHARED + hullCode, 'hull'); this.hullVb = bufferOf(d, await cabin.bytes('occ_vb'), GPUBufferUsage.VERTEX, 'hull'); this.hullIb = bufferOf(d, new Uint32Array(ib), GPUBufferUsage.INDEX, 'hull'); this.hullCount = ib.length;
       const buffers: GPUVertexBufferLayout[] = [{ arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }], l0 = d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout] }), l1 = d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout, this.maskLayout] });
@@ -69,6 +70,13 @@ export class CarLayer {
   setScreen(canvas: HTMLCanvasElement | OffscreenCanvas) {
     const R = this.R, t = this.screen; R.gpu.queue.copyExternalImageToTexture({ source: canvas }, { texture: t }, [Math.min(canvas.width, t.width), Math.min(canvas.height, t.height)]); const enc = R.gpu.device.createCommandEncoder({ label: 'display' });
     for (let m = 1; m < t.mipLevelCount; m++) { const p = enc.beginRenderPass({ colorAttachments: [{ view: sub(t, m), loadOp: 'clear', storeOp: 'store' }] }); p.setPipeline(R.halfPipe); p.setBindGroup(0, R.group, [0]); p.setBindGroup(1, R.pictureGroup(sub(t, m - 1))); p.draw(3); p.end(); } R.gpu.queue.submit([enc.finish()]);
+  }
+
+  /** Follow the parked renderer now, including the blur pass that normally resizes only from the seat. */
+  park() {
+    const { width, height } = this.R.opt;
+    this.resize(width, height);
+    this.blur.resize(width, height);
   }
 
   resize(W: number, H: number) {

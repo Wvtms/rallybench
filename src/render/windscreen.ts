@@ -77,6 +77,8 @@ export class Windscreen {
     R.before.push((enc, i) => this.update(enc, i)); R.car.wet = this;
   }
 
+  park() { this.wiper.park(); }
+
   /** New run: the glass is wet as if the car had stood or driven in this rain for a while. */
   restart(rain: number, speed = 0) { this.rain.reset(); if (rain > .01) this.rain.warm(7, { rain, speed, ax: 0, ay: 0, az: 0 }); }
   /** 0 … 1, see src/rain/wiper.ts: for the sound */

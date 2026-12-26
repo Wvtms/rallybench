@@ -112,6 +112,13 @@ export class Probes {
     if (this.his && R.his) { const u = this.lobeData.slice(), c = R.his.car, open = (x: number, y: number) => .15 + R.ambient.openAt(x, y); if (i.rival!.jumped) u[0] = 1; u[3] = Math.min(Math.max(open(c[12], c[13]) / open(i.car[12], i.car[13]), .5), 2) - 1; q.writeBuffer(this.his.uniform, 0, u); } this.resize(); this.mirrored = this.options.mirror && this.reflect(i); R.main.around = this.mirrored ? this.around : this.aroundCube;
   }
 
+  /** Follow the parked renderer without rendering another reflection. */
+  park() {
+    this.mirrored = false;
+    this.R.main.around = this.aroundCube;
+    if (this.mirrorColor) this.resize();
+  }
+
   private resize() {
     const R = this.R, o = this.options, w = Math.max(16, o.free ? Math.ceil(R.rw * o.mirrorScale * WIDE / 16) * 16 : Math.round(R.rw * o.mirrorScale)), h = Math.max(16, o.free ? Math.ceil(R.rh * o.mirrorScale * HIGH / 16) * 16 : Math.round(R.rh * o.mirrorScale)); if (this.mirrorColor && this.mirrorColor.width === w && this.mirrorColor.height === h) return; const d = R.gpu.device, U = GPUTextureUsage;
     this.mirrorColor?.destroy(); this.mirrorDepth?.destroy(); this.mirror?.destroy(); this.mirrorColor = target(d, { w, h, format: HDR, label: 'mirror raw' }); this.mirrorDepth = target(d, { w, h, format: DEPTH, label: 'mirror depth' }); const mips = Math.min(7, Math.floor(Math.log2(Math.min(w, h)))); this.mirror = target(d, { w, h, mips, format: HDR, usage: U.RENDER_ATTACHMENT | U.TEXTURE_BINDING | U.STORAGE_BINDING, label: 'mirror' });

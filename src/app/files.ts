@@ -12,7 +12,9 @@ interface List { /** size of a piece */ part: number; files: Item[] }
 const STORE = 'trollvei-84', LANES = 8;
 /** The film look, the rain and the pages of the interface fetch their few files by themselves. */
 const OWN = /^(grade|rain|ui)\//;
-const ORDER = [/^stage\/(track|run)\./, /^sky\//, /^stage\/(light|ground_light)/, /^car\//, /^veg\/|^stage\/(scatter|litter)/, /^stage\//, /./], rank = (p: string) => ORDER.findIndex(r => r.test(p));
+/** The damaged car is requested after the menu opens. It may use spare lanes, but never gets ahead of the stage. */
+const DAMAGE = /^car\/(?:floor[._]|under[._]|hurt\.|scratch\.)/;
+const ORDER = [/^stage\/(track|run)\./, /^sky\//, /^stage\/(light|ground_light)/, /^car\//, /^veg\/|^stage\/(scatter|litter)/, /^stage\//, /./], rank = (p: string) => DAMAGE.test(p) ? ORDER.length : ORDER.findIndex(r => r.test(p));
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 export class Files extends Loader {
@@ -20,12 +22,28 @@ export class Files extends Loader {
   get unused() { return this.items.filter(q => !this.asked.has(q.path)).map(q => q.path); }
   /** bytes that came over the network and out of the browser's store */
   network = 0; stored = 0;
+  /** The same source in another scene can use its GPU texture without keeping the bytes alive. */
+  readonly identities = new WeakMap<Uint8Array, string>();
+  /** Only the first copy of a byte advances the loading screen, even when a file is retried or read again. */
+  private received = new Map<Item, number>();
   private items: Item[] = []; private byPath = new Map<string, Item>(); private part = 0; private queue: Item[] = []; private here = new Map<string, Promise<Uint8Array>>(); private go = new Map<string, () => void>(); private asked = new Set<string>(); private store: Cache | null = null; private keep = false; private sum = 0; private all = 0; private wire = false;
 
+  /** Both variants use the same version of the stage and baked lighting, even across a deployment. */
+  async reuse(first: Files) {
+    this.part = first.part; this.items = first.items; this.byPath = first.byPath;
+    this.store = first.store; this.keep = first.keep;
+    const shared = new Set(['stage/track.pack', 'stage/run.pack', 'stage/light.pack', 'stage/ground_light.avif', 'sky/sky.pack', 'sky/evening.pack']);
+    const needed = this.items.filter(q => !shared.has(q.path));
+    for (const q of needed) this.all += q.bytes;
+    this.schedule(needed);
+  }
   override async init() {
     let list: List; try { const r = await fetch(this.base + 'manifest.json', { cache: 'no-cache' }); if (!r.ok) { void r.body?.cancel(); return; } list = await r.json() as List; } catch { return; }
     this.part = list.part; this.items = list.files.filter(q => !OWN.test(q.path)); for (const q of this.items) { this.byPath.set(q.path, q); this.all += q.bytes; } await this.open();
-    this.queue = [...this.items].sort((a, b) => rank(a.path) - rank(b.path)); for (const q of this.queue) { const p = new Promise<void>(ok => this.go.set(q.path, ok)).then(() => this.load(q)); p.catch(() => { /* whoever asks for the file hears of it */ }); this.here.set(q.path, p); } for (let i = 0; i < LANES; i++) this.next();
+    this.schedule(this.items);
+  }
+  private schedule(items: Item[]) {
+    this.queue = [...items].sort((a, b) => rank(a.path) - rank(b.path)); for (const q of this.queue) { const p = new Promise<void>(ok => this.go.set(q.path, ok)).then(() => this.load(q)); p.catch(() => { /* whoever asks for the file hears of it */ }); this.here.set(q.path, p); } for (let i = 0; i < LANES; i++) this.next();
   }
   override get total() { return this.all; }
   /** "48 of 190 MB" while something comes over the network */
@@ -37,11 +55,13 @@ export class Files extends Loader {
   override bytes(path: string): Promise<Uint8Array> {
     // not in the list: it does not exist. Asking would be wrong, some web hosts answer with the start page
     const q = this.byPath.get(path); if (!q) return this.all && !OWN.test(path) ? Promise.reject(new Error(`404 ${this.base}${path}`)) : super.bytes(path); this.asked.add(path); let p = this.here.get(path);
-    // whoever has the bytes keeps them, not this list; a second question reads the file from the store again
-    if (p) { this.queue = this.queue.filter(x => x !== q); this.start(q); const drop = () => { this.here.delete(path); }; p.then(drop, drop); } else p = this.load(q); return p;
+    // Share a pending read even after the initial batch. Once it finishes only the caller keeps the bytes.
+    if (!p) { p = this.load(q); this.here.set(path, p); }
+    else if (this.go.has(path)) { this.queue = this.queue.filter(x => x !== q); this.start(q); }
+    const drop = () => { if (this.here.get(path) === p) this.here.delete(path); }; p.then(drop, drop); return p;
   }
   /** Everything is loaded: forget the bytes that nobody has asked for. */
-  release() { this.here.clear(); }
+  release() { this.queue.length = 0; this.go.clear(); this.here.clear(); }
   /** Some time after the start: throw old versions out of the store. */
   async tidy() {
     const s = this.store; if (!s) return; const good = new Set(this.items.map(q => this.key(q))), root = new URL(this.base, location.href).href;
@@ -55,11 +75,12 @@ export class Files extends Loader {
   // ---------------------------------------------------------------- one file
   private key(q: Item) { return new URL(`${this.base}${q.path}?h=${q.hash}`, location.href).href; }
   private async load(q: Item): Promise<Uint8Array> {
-    let last = 0; const tell = (n: number) => { this.sum += n - last; last = n; this.onProgress(this.sum / this.all, q.path); };
-    if (this.store) try { const r = await this.store.match(this.key(q)); if (r) { const b = new Uint8Array(await r.arrayBuffer()); if (b.length === q.bytes) { this.stored += b.length; tell(b.length); return b; } } } catch { /* then from the network */ }
+    const tell = (n: number) => { const last = this.received.get(q) ?? 0; if (n <= last) return; this.received.set(q, n); this.sum += n - last; this.onProgress(this.sum / this.all, q.path); };
+    const key = this.key(q);
+    if (this.store) try { const r = await this.store.match(key); if (r) { const b = new Uint8Array(await r.arrayBuffer()); if (b.length === q.bytes) { this.stored += b.length; tell(b.length); this.identities.set(b, key); return b; } } } catch { /* then from the network */ }
     this.wire = true; const out = new Uint8Array(q.bytes), n = q.parts ?? 1, got = new Array(n).fill(0), url = (i: number) => `${this.base}${q.path}${q.parts ? '.' + i : ''}?v=${q.hash}`;
     await Promise.all(got.map((_, i) => this.piece(url(i), out.subarray(i * this.part * +(n > 1), n > 1 ? Math.min((i + 1) * this.part, q.bytes) : q.bytes), k => { got[i] = k; tell(got.reduce((a, b) => a + b)); })));
-    this.network += q.bytes; if (this.store && this.keep) this.store.put(this.key(q), new Response(out as BlobPart as Blob, { headers: { 'content-length': String(q.bytes) } })).catch(() => { this.keep = false; }); return out;
+    this.network += q.bytes; this.identities.set(out, key); if (this.store && this.keep) this.store.put(key, new Response(out as BlobPart as Blob, { headers: { 'content-length': String(q.bytes) } })).catch(() => { this.keep = false; }); return out;
   }
   /** Fills `out` from an address; tries again when the connection breaks. */
   private async piece(url: string, out: Uint8Array, tell: (n: number) => void) {

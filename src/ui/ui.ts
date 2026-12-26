@@ -89,7 +89,7 @@ export class UI {
   /** The browser seems to draw with the built-in graphics chip: menu and pause say how to change that. May be called at any time, name = adapter.info.description. */
   slowGpu(name: string) { if (this.gpu !== null) return; this.gpu = name; const p = this.pages[0]; if (p && (p.name === 'menu' || p.name === 'pause')) p.el.append(slowGpuNote(name)); }
   /** progress 0…1, step = what is being loaded or built, for example "Trees"; detail = a second line, for example "48 of 190 MB" */
-  loading(progress: number, step: string, detail?: string) { this.load.set(progress, step, detail); this.race?.loads(progress); }
+  loading(progress: number, step: string, detail?: string) { if (this.isReady) return; this.load.set(progress, step, detail); this.race?.loads(progress); }
   /** Everything is there: the loading screen goes away with the next update(). */
   ready() { this.loading(1, ''); this.isReady = true; }
 

@@ -5,8 +5,8 @@
 /** Metres that each side of the road wins; up to EDGE metres the tarmac is stretched, from there to VERGE everything keeps its shape, between VERGE and END the wood is pressed together. */
 export const MORE = 1.1, EDGE = 2.3, VERGE = 3.7, END = 14;
 
-/** Is this the page of an online race (?race=…)? Decided once by the address: track, meshes and shaders are made for it while the page loads. */
-export const WIDE = typeof location === 'object' && /[?&]race(=|&|$)/.test(location.search ?? '');
+/** Is this the page of an online race (?race=…)? Initially read from the address. Change only between scenes, with the previous loop stopped. */
+export let WIDE = typeof location === 'object' && /[?&]race(=|&|$)/.test(location.search ?? '');
 
 /** Where the place d metres to the right of the centre line has gone. */
 export function widen(d: number): number {
@@ -17,8 +17,19 @@ export function narrow(d: number): number {
   const a = d < 0 ? -d : d; if (a >= END) return d; const w = a < EDGE + MORE ? a * (EDGE / (EDGE + MORE)) : a < VERGE + MORE ? a - MORE : END - (END - a) * ((END - VERGE) / (END - VERGE - MORE)); return d < 0 ? -w : w;
 }
 /** The place for everything that was baked: light on the ground, light around a thing. */
-export const baked: (d: number) => number = WIDE ? narrow : d => d;
+export const baked = (d: number) => WIDE ? narrow(d) : d;
 /** The same for shaders: baked_d(d). */
-export const WIDE_CODE = WIDE ? `fn baked_d(d: f32) -> f32 {
+const code = (wide: boolean) => wide ? `fn baked_d(d: f32) -> f32 {
   let a = abs(d); var w = a; if (a < ${EDGE + MORE}) { w = a * ${EDGE / (EDGE + MORE)}; } else if (a < ${VERGE + MORE}) { w = a - ${MORE}; } else if (a < ${END}.0) { w = ${END} - (${END} - a) * ${(END - VERGE) / (END - VERGE - MORE)}; } return select(w, -w, d < 0);
 }` : 'fn baked_d(d: f32) -> f32 { return d; }';
+
+export let WIDE_CODE = code(WIDE);
+
+/** Module-level shader sources derived from the width. No per-game listeners. */
+const variants: (() => void)[] = [];
+export function onWidthChange(select: () => void) { variants.push(select); select(); }
+export function selectWidth(wide: boolean) {
+  if (WIDE === wide) return;
+  WIDE = wide; WIDE_CODE = code(wide);
+  for (const select of variants) select();
+}

@@ -9,7 +9,7 @@ import { WIDE } from '../world/wide';
 import code from './wgsl/outside_tracks_draw.wgsl?raw';
 
 /** Metres in front of the car up to which the strip is kept: in a race the opponent drives there. The ground shows a little less of it, see tracksCode(). */
-const W = 384, H = 1024, LONG = 102.4, AHEAD = WIDE ? 48 : 8, WHEELS = WIDE ? 8 : 4, FORMAT: GPUTextureFormat = 'rgba16float';
+const W = 384, H = 1024, LONG = 102.4, FORMAT: GPUTextureFormat = 'rgba16float';
 const strips = new WeakMap<GPUDevice, GPUTexture>();
 /** The strip: there from the beginning, empty until the car drives. For the bind group of the ground. */
 export function trackTexture(gpu: Pick<Gpu, 'device'>): GPUTexture { let t = strips.get(gpu.device); if (!t) { t = gpu.device.createTexture({ label: 'tyre tracks', size: [W, H], format: FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING }); strips.set(gpu.device, t); } return t; }
@@ -20,10 +20,13 @@ export function tracksCode(text: string): string { if (!WIDE) return text; const
 const sst = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export class Tracks {
-  private data = new Float32Array(8 * WHEELS); private uniform: GPUBuffer; private group: GPUBindGroup; private fade: GPURenderPipeline; private clear: GPURenderPipeline; private add: GPURenderPipeline; private old: { s: number; d: number; on: boolean }[] = Array.from({ length: WHEELS }, () => ({ s: 0, d: 0, on: false })); private head = NaN; private p = { s: 0, d: 0 }; private view: GPUTextureView;
+  private readonly wheels = WIDE ? 8 : 4;
+  private readonly ahead = WIDE ? 48 : 8;
+  reset() { this.head = NaN; this.data.fill(0); }
+  private data = new Float32Array(8 * this.wheels); private uniform: GPUBuffer; private group: GPUBindGroup; private fade: GPURenderPipeline; private clear: GPURenderPipeline; private add: GPURenderPipeline; private old: { s: number; d: number; on: boolean }[] = Array.from({ length: this.wheels }, () => ({ s: 0, d: 0, on: false })); private head = NaN; private p = { s: 0, d: 0 }; private view: GPUTextureView;
 
   constructor(private R: Renderer) {
-    const d = R.gpu.device, module = shader(d, code.replace('array<Step, 4>', `array<Step, ${WHEELS}>`), 'tyre tracks'), one = (srcFactor: GPUBlendFactor, dstFactor: GPUBlendFactor, operation: GPUBlendOperation = 'add') => ({ color: { srcFactor, dstFactor, operation }, alpha: { srcFactor, dstFactor, operation } }), layout = d.createBindGroupLayout({ label: 'tyre tracks', entries: [{ binding: 0, visibility: 3, buffer: {} }] }), pl = d.createPipelineLayout({ bindGroupLayouts: [layout] });
+    const d = R.gpu.device, module = shader(d, code.replace('array<Step, 4>', `array<Step, ${this.wheels}>`), 'tyre tracks'), one = (srcFactor: GPUBlendFactor, dstFactor: GPUBlendFactor, operation: GPUBlendOperation = 'add') => ({ color: { srcFactor, dstFactor, operation }, alpha: { srcFactor, dstFactor, operation } }), layout = d.createBindGroupLayout({ label: 'tyre tracks', entries: [{ binding: 0, visibility: 3, buffer: {} }] }), pl = d.createPipelineLayout({ bindGroupLayouts: [layout] });
     const pipe = (label: string, vs: string, fs: string, blend?: GPUBlendState, topology: GPUPrimitiveTopology = 'triangle-list') => d.createRenderPipeline({ label, layout: pl, vertex: { module, entryPoint: vs }, fragment: { module, entryPoint: fs, targets: [{ format: FORMAT, ...(blend ? { blend } : {}) }] }, primitive: { topology } });
     this.fade = pipe('tracks fade', 'whole', 'nothing', one('zero', 'constant')); this.clear = pipe('tracks end', 'whole', 'nothing'); this.add = pipe('tracks', 'piece', 'press', one('one', 'one', 'max'), 'triangle-strip');
     this.uniform = d.createBuffer({ size: this.data.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: 'tyre tracks' }); this.group = d.createBindGroup({ layout, entries: [{ binding: 0, resource: { buffer: this.uniform } }] }); this.view = trackTexture(R.gpu).createView();
@@ -32,11 +35,11 @@ export class Tracks {
   /** Before the world is drawn. */
   encode(enc: GPUCommandEncoder, i: FrameInput) {
     const T = Track.last, st = i.state, u = this.data, s = i.sd[0], h = i.rival; if (!T || !st || i.dt <= 0) return; const jump = !(Math.abs(s - this.head) < 30); if (jump) for (const o of this.old) o.on = false; let any = this.roll(T, st, s, 0);
-    if (WHEELS > 4) { u.fill(0, 32); const far = h ? h.sd[0] - s : 1e9; if (h && !h.jumped && h.show > .5 && far < AHEAD - 3 && far > AHEAD - LONG + 5) any = this.roll(T, h.state, h.sd[0], 4) || any; else for (let k = 4; k < 8; k++) this.old[k].on = false; }
+    if (this.wheels > 4) { u.fill(0, 32); const far = h ? h.sd[0] - s : 1e9; if (h && !h.jumped && h.show > .5 && far < this.ahead - 3 && far > this.ahead - LONG + 5) any = this.roll(T, h.state, h.sd[0], 4) || any; else for (let k = 4; k < 8; k++) this.old[k].on = false; }
     this.R.gpu.queue.writeBuffer(this.uniform, 0, u); const p = enc.beginRenderPass({ label: 'tyre tracks', colorAttachments: [{ view: this.view, loadOp: jump ? 'clear' : 'load', storeOp: 'store', clearValue: [0, 0, 0, 0] }], timestampWrites: this.R.timer.pass('tyre tracks') }); p.setBindGroup(0, this.group);
     // water flows back, foam bursts, mud and rubber stay
     const dt = Math.min(i.dt, .1), rain = .6 + .5 * i.rain; p.setPipeline(this.fade); p.setBlendConstant({ r: Math.exp(-dt * rain / 1.6), g: Math.exp(-dt / .55), b: Math.exp(-dt / 40), a: Math.exp(-dt * rain / .9) }); p.draw(3);
-    if (!jump && s > this.head) this.empty(p, this.head + AHEAD, s + AHEAD); if (any) { p.setScissorRect(0, 0, W, H); p.setPipeline(this.add); p.draw(4, 2 * WHEELS); } p.end(); this.head = jump ? s : Math.max(this.head, s); if (s < this.head - 20) this.head = s;
+    if (!jump && s > this.head) this.empty(p, this.head + this.ahead, s + this.ahead); if (any) { p.setScissorRect(0, 0, W, H); p.setPipeline(this.add); p.draw(4, 2 * this.wheels); } p.end(); this.head = jump ? s : Math.max(this.head, s); if (s < this.head - 20) this.head = s;
   }
   /** What the four wheels of a car have done since the last picture. */
   private roll(T: Track, st: CarState, s: number, at: number): boolean {

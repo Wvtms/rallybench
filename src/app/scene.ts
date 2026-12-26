@@ -2,14 +2,14 @@
 import type { HudState, Settings } from '../types';
 import { DEFAULT_SETTINGS } from '../types';
 import type { Gpu } from '../core/gpu';
-import type { Loader } from '../core/loader';
+import type { Files } from './files';
 import { Renderer } from '../render/renderer';
 import type { FrameInput } from '../render/parts';
 import { DashDisplay } from '../ui';
 import type { Track } from '../world/track';
 import { FilmMoment } from './film';
 import { FrameBuilder, type Moment, type Overrides } from './frame';
-import { inTurn } from './gate';
+import { inTurn, type TexturePool } from './gate';
 import { brief, remember, tryOut } from './guard';
 import type { Loading } from './loading';
 import type { Preset } from './pace';
@@ -31,6 +31,11 @@ const PARTS: Part[] = [
 /** Pixels of all pictures of the car, the plants and the light, for the progress. */
 const LIGHT = 370e6;
 
+/** Fetch code in parallel. GPU validation still runs in order, one error scope at a time. */
+export function preloadParts(without: string[]) {
+  for (const q of PARTS) if (!without.includes(q.name)) void q.load().catch(() => {});
+}
+
 export class Scene {
   readonly R: Renderer; readonly frame: FrameBuilder; readonly dash = new DashDisplay(); private context: GPUCanvasContext;
   /** pixels of the canvas; shape of the window */
@@ -48,9 +53,20 @@ export class Scene {
   }
 
   // ---------------------------------------------------------------- parts
-  async load(loader: Loader, loading: Loading, without: string[]) {
+  private detach?: () => void;
+  loaded() { this.detach?.(); this.detach = undefined; }
+
+  /** Keep the stage and its pipelines, give back the full sized frame buffers. */
+  park() {
+    this.R.resize({ width: 320, height: 180, scale: 1 }); this.R.car.park();
+    this.parts.get('probes')?.park(); this.parts.get('rain')?.park();
+    this.width = this.height = this.wantW = this.wantH = this.wantAt = 0;
+    this.parts.get('props')?.reset(); this.parts.get('outside')?.reset(); this.stale = true;
+  }
+
+  async load(loader: Files, loading: Loading, without: string[], pool?: TexturePool, other?: Scene) {
     const R = this.R, d = this.gpu.device, had = (n: string) => R.parts.some(p => p.name === n); if (this.track.runMeta?.shots.hero) this.probe = new FilmMoment(this.track);
-    inTurn(R.textures, d.queue, n => loading.part('Light', n / LIGHT)); await loading.run('Light', 4, () => R.load(loader)); this.canvas.width = 320; this.canvas.height = 180; R.resize({ width: 320, height: 180, scale: 1 }); this.width = this.height = this.wantW = this.wantH = 0; await this.checkCore(without);
+    this.detach = inTurn(R.textures, d.queue, n => loading.part('Light', n / LIGHT), pool, loader.identities); await loading.run('Light', 4, () => R.load(loader, other?.R.ambient)); this.canvas.width = 320; this.canvas.height = 180; R.resize({ width: 320, height: 180, scale: 1 }); this.width = this.height = this.wantW = this.wantH = 0; await this.checkCore(without);
     for (const q of PARTS) {
       if (without.includes(q.name) || had(q.name)) continue;
       await loading.run(q.title, q.weight, async () => {

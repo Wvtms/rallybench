@@ -4,6 +4,7 @@ import { SECOND, repaint } from './paint';
 import type { Gpu } from '../core/gpu';
 import { bufferOf, shader, target } from '../core/gpu';
 import type { Loader } from '../core/loader';
+import type { Pack } from '../core/pack';
 import type { Textures } from '../core/textures';
 import type { CarState } from '../types';
 import type { BodyMeta } from './body';
@@ -51,12 +52,21 @@ export class Car {
   /** All parts that move. Those of a second car are made when the first one has them. */
   private get nodes(): Node[] { const L = this.like?.list; if (L) for (let k = this.list.length; k < L.length; k++) this.list.push({ ...L[k], local: mat4.create() }); return this.list; }
 
-  async load(loader: Loader, textures: Textures, name: string) {
-    const d = this.gpu.device, p = await loader.pack<SetMeta>(`${this.folder}/${name}.pack`), m = p.meta, U = GPUBufferUsage, f = (x: string) => `${this.folder}/${name}_${x}.avif`;
+  async load(loader: Loader, textures: Textures, name: string, pack?: Promise<Pack<SetMeta>>) {
+    const d = this.gpu.device, p = await (pack ?? loader.pack<SetMeta>(`${this.folder}/${name}.pack`)), m = p.meta, U = GPUBufferUsage, f = (x: string) => `${this.folder}/${name}_${x}.avif`;
     const tiny = (c: number[], srgb = false, layers = 1) => { const t = d.createTexture({ size: [1, 1, layers], format: srgb ? 'rgba8unorm-srgb' : 'rgba8unorm', usage: 6 }); for (let l = 0; l < layers; l++) d.queue.writeTexture({ texture: t, origin: [0, 0, l] }, new Uint8Array(c), { bytesPerRow: 256 }, [1, 1]); return t; };
-    const one = async (x: string, kind: 'color' | 'data' | 'normal', fallback: () => GPUTexture) => { try { return await textures.image(await loader.bytes(f(x)), { kind, label: `${name} ${x}` }); } catch (e) { console.warn(`${name}: no ${x}`); return fallback(); } };
+    let second: GPUTexture | undefined;
+    const one = async (x: string, kind: 'color' | 'data' | 'normal', fallback: () => GPUTexture, coat?: Promise<GPUTexture>) => {
+      try {
+        // Both liveries use the original bitmap. Wait for the mask before entering the limited texture queue.
+        const bytes = await loader.bytes(f(x)), mask = coat && await coat;
+        const also = mask ? async (picture: ImageBitmap) => { try { second = await repaint(d, textures, picture, mask, SECOND, name === 'under'); } catch (e) { console.warn('both cars look the same:', String(e)); } } : undefined;
+        return await textures.image(bytes, { kind, label: `${name} ${x}`, also });
+      } catch (e) { console.warn(`${name}: no ${x}`); return fallback(); }
+    };
     const many = async (x: string, fallback: () => GPUTexture) => { try { return await textures.array(await Promise.all([0, 1, 2, 3, 4, 5, 6, 7].map(k => loader.bytes(f(x + k)))), { kind: 'data', label: `${name} ${x}` }); } catch (e) { console.warn(`${name}: no ${x}`); return fallback(); } };
-    const [vb, ib, base, nrm, orm, prt, ind, emit, fill, mp, mn] = await Promise.all([p.bytes('vb'), p.bytes('ib'), one('base', 'color', () => tiny([128, 128, 128, 255], true)), one('nrm', 'data', () => tiny([128, 128, 255, 255])), one('orm', 'data', () => tiny([0, 150, 0, 255])), m.plain ? Promise.resolve(tiny([90, 90, 90, 255], false, 8)) : many('prt', () => tiny([90, 90, 90, 255], false, 8)), m.indScale ? many('ind', () => tiny([0, 0, 0, 255], false, 8)) : Promise.resolve(tiny([0, 0, 0, 255], false, 8)), m.emitScale ? one('emit', 'color', () => tiny([0, 0, 0, 255], true)) : Promise.resolve(tiny([0, 0, 0, 255], true)), m.fillScale || name === 'exterior' ? one(m.fillScale ? 'fill' : 'below', 'data', () => tiny([0, 0, 0, 255])) : Promise.resolve(tiny([0, 0, 0, 255])), m.morph ? p.bytes('morph_pos') : Promise.resolve(null), m.morph ? p.bytes('morph_nrm') : Promise.resolve(null)]);
+    const coat = one('orm', 'data', () => tiny([0, 150, 0, 255])), both = WIDE && (name === 'exterior' || name === 'under');
+    const [vb, ib, base, nrm, orm, prt, ind, emit, fill, mp, mn] = await Promise.all([p.bytes('vb'), p.bytes('ib'), one('base', 'color', () => tiny([128, 128, 128, 255], true), both ? coat : undefined), one('nrm', 'data', () => tiny([128, 128, 255, 255])), coat, m.plain ? Promise.resolve(tiny([90, 90, 90, 255], false, 8)) : many('prt', () => tiny([90, 90, 90, 255], false, 8)), m.indScale ? many('ind', () => tiny([0, 0, 0, 255], false, 8)) : Promise.resolve(tiny([0, 0, 0, 255], false, 8)), m.emitScale ? one('emit', 'color', () => tiny([0, 0, 0, 255], true)) : Promise.resolve(tiny([0, 0, 0, 255], true)), m.fillScale || name === 'exterior' ? one(m.fillScale ? 'fill' : 'below', 'data', () => tiny([0, 0, 0, 255])) : Promise.resolve(tiny([0, 0, 0, 255])), m.morph ? p.bytes('morph_pos') : Promise.resolve(null), m.morph ? p.bytes('morph_nrm') : Promise.resolve(null)]);
     for (const n of m.nodes) if (!n.parent && n.name.startsWith('wheel_') && m.nodes.some(h => h.name === n.name.replace('wheel', 'hub'))) n.parent = n.name.replace('wheel', 'hub');       // a wheel steers and moves with its hub
     for (const n of m.nodes) for (const x of n.draws) { if (x.kind === 'lamp') x.index = LAMP[x.light ?? ''] ?? 0; if (x.kind === 'glass') x.index = (x as { tint?: number[] }).tint?.every(k => k === 1) ? 1 : 0; }
     // light scales, morph table
@@ -69,7 +79,7 @@ export class Car {
     const plain = (from = views) => { const v = u.slice(); v[51] = 1; v[58] = 0; return bind(bufferOf(d, v, U.UNIFORM), from); }, paint = (t: GPUTexture): Paint => { const from = [t.createView(), views[1], views[2]]; return { group: bind(uniform, from), plain: () => plain(from) }; };
     this.sets.set(name, { name, meta: m, vb: bufferOf(d, vb, U.VERTEX | U.STORAGE, name + ' vertices'), ib: bufferOf(d, ib, U.INDEX, name + ' indices'), group: bind(uniform), nodes, morph: !!m.morph, uniform, plain: () => plain(), paint, ...(name === 'exterior' ? { raw: vb } : name === 'cabin' ? { raw: vb, rawIndex: ib } : {}) });
     if (p.has('cut_exterior')) { const a = await p.all('cut_exterior', 'cut_hurt', 'cut_under', 'over'); this.rough = { exterior: a.cut_exterior as Uint32Array, hurt: a.cut_hurt as Uint32Array, under: a.cut_under as Uint32Array }; this.doubles = { ib: bufferOf(d, a.over, U.INDEX, 'engine bay above the underbody'), parts: m.over! }; }
-    if (WIDE && (name === 'exterior' || name === 'under')) try { const b = await createImageBitmap(new Blob([await loader.bytes(f('base')) as BlobPart]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); this.second.set(name, paint(await repaint(d, textures, b, orm, SECOND, name === 'under'))); b.close(); } catch (e) { console.warn('both cars look the same:', String(e)); }
+    if (second) this.second.set(name, paint(second));
   }
 
   /** Is there an underbody to be drawn? */
