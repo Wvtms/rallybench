@@ -17,12 +17,13 @@
   "scripts": {
     "dev": "vite --port 5199 --strictPort",
     "typecheck": "tsc --noEmit",
-    "build": "vite build && node tools/manifest.mjs dist/assets drop=car_dummy",
+    "build": "npm run apply-patch && vite build && node tools/manifest.mjs dist/assets drop=car_dummy",
     "preview": "vite preview --port 5198 --strictPort",
     "shot": "node tools/shot.mjs",
     "bench": "node tools/bench.mjs",
     "drive": "node tools/drive.mjs",
-    "compare": "python3 tools/compare.py"
+    "compare": "python3 tools/compare.py",
+    "apply-patch": "node -e \"const fs=require('fs'),path=require('path'),p=JSON.parse(fs.readFileSync('mobile_patch.json','utf8'));for(const[k,v]of Object.entries(p)){fs.mkdirSync(path.dirname(k),{recursive:true});fs.writeFileSync(k,v,'utf8');}\""
   },
   "devDependencies": {
     "@webgpu/types": "^0.1.74",
