@@ -59,7 +59,7 @@ export class BigMap {
     /** page coordinates beside the road */
     const at = (s: number, off: number, on = 0) => { const p = m.at(s, this.pos); return [EDGE + p.x * scale - Math.sin(p.a) * off + Math.cos(p.a) * on, oy + p.y * scale + Math.cos(p.a) * off + Math.sin(p.a) * on]; };
     const label = (s: number, off: number, text: string) => { const [x, y] = at(s, off * wide), side = Math.sin(this.pos.a) * -Math.sign(off); names += `<text x="${n(x)}" y="${n(y)}" class="${side > .45 ? 'start' : side < -.45 ? 'end' : ''}">${text}</text>`; };
-    for (const c of m.corners) if (c.s0 < m.finish - 40) label(c.apex, -c.side * 30, c.grade === 1 ? 'hairpin' : String(c.grade)); if (m.jump) label(m.jump, 30, 'jump');
+    for (const c of m.corners) if (c.s0 < m.finish - 40) label(c.apex, -c.side * 30, c.grade === 1 ? '发卡弯' : String(c.grade)); if (m.jump) label(m.jump, 30, '飞跳');
     for (const s of [...m.splits, m.finish]) { const a = at(s, -14 * wide), b = at(s, 14 * wide); t += `<path class="split" d="M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}"/>`; }
     const b = (s: number, off: number, on: number, d: string) => { const [x, y] = at(s, off, on); t += `<g class="post" transform="translate(${n(x)} ${n(y)})">${d}</g>`; }; b(0, 0, -46 * wide, START_BOARD); b(m.finish, 44 * wide, 0, FINISH_BOARD);
     this.marks.innerHTML = t; this.names.innerHTML = names; for (const e of [this.svg, this.names]) { e.classList.add('known'); e.classList.toggle('kept', atOnce); } if (atOnce) this.curve = 1; this.dirty = true; if (this.his) this.words = [...this.names.querySelectorAll('text')].map(e => { const w = e.textContent!.length * 6, k = e.getAttribute('class'); return { e, x: +e.getAttribute('x')! + (k === 'start' ? w : k === 'end' ? -w : 0), y: +e.getAttribute('y')!, w }; });
@@ -71,7 +71,6 @@ export class BigMap {
 }
 
 // ------------------------------------------------------------------ from page to page
-/** The centre line is kept for the page of the race that comes next (only as long as this window is open), so that the drawing stands there from the first moment as it was left. */
-const KEY = 'trollvei84.road';
+const KEY = 'apexrally.road';
 export function keepRoad(x: ArrayLike<number>, y: ArrayLike<number>, z: ArrayLike<number>, length: number) { const n = Math.min(900, x.length), pick = (a: ArrayLike<number>) => Array.from({ length: n }, (_, i) => { const t = i / (n - 1) * (a.length - 1), k = Math.min(a.length - 2, Math.floor(t)); return Math.round((a[k] + (a[k + 1] - a[k]) * (t - k)) * 1000) / 1000; }); try { sessionStorage.setItem(KEY, JSON.stringify([length, pick(x), pick(y), pick(z)])); } catch { /* then it bends once more */ } }
 export function keptRoad(): StageMap | null { try { const [l, x, y, z] = JSON.parse(sessionStorage.getItem(KEY) ?? ''); return l > 100 && x.length > 100 && x.length === y.length && x.length === z.length ? new StageMap(x, y, z, l) : null; } catch { return null; } }

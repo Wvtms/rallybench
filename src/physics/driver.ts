@@ -19,7 +19,7 @@ export interface DriverMode {
   help: number;
   gearbox: 'auto' | 'manual';
 }
-export const newInput = (): DriveInput => ({ steer: 0, throttle: 0, brake: 0, handbrake: 0, clutch: 0, shiftUp: false, shiftDown: false, reset: false });
+export const newInput = (): DriveInput => ({ steer: 0, throttle: 0, brake: 0, handbrake: 0, clutch: 0, shiftUp: false, shiftDown: false, reset: false, boost: false });
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, sst = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const toward = (x: number, goal: number, step: number) => x < goal ? Math.min(goal, x + step) : Math.max(goal, x - step);
@@ -98,15 +98,17 @@ export class Driver {
     const hold = inp.clutch > .5; this.clutch = hold ? 1 : toward(this.clutch, 0, DT / .16); o.clutch = Math.max(this.clutch, inp.clutch); if (hold && av < 1) { o.throttle = Math.min(o.throttle, clamp((4700 - D.rpm) / 500, 0, 1)); this.grip = 1; }
     // ---- gears
     this.wait -= DT;
-    if (m.gearbox === 'auto') this.automatic(o, brake, av, hold); else if (inp.shiftUp) D.shift(1); else if (inp.shiftDown) { const to = D.gear - 1, over = to >= 1 ? av / p.top[to - 1] * 8200 : 0; if (over < 8600 && (to >= 0 || av < 3)) D.shift(-1); }
+    const refRpm = p.limiter + 20, kRpm = refRpm / 8200;
+    if (m.gearbox === 'auto') this.automatic(o, brake, av, hold); else if (inp.shiftUp) D.shift(1); else if (inp.shiftDown) { const to = D.gear - 1, over = to >= 1 ? av / p.top[to - 1] * refRpm : 0; if (over < 8600 * kRpm && (to >= 0 || av < 3)) D.shift(-1); }
     return o;
   }
 
   private automatic(o: Controls, brake: number, av: number, hold: boolean) {
     const c = this.car, D = c.drive, p = c.p; if (D.shifting || this.wait > 0) return; const g = D.gear;
     if (this.reverse) { if (g !== -1 && av < 1.5) { D.shift(-1, -1); this.wait = .3; } return; } if (g < 1) { if (av < 2.5 || c.speed > 0) { D.shift(1, 1); this.wait = .3; } return; } if (hold) return;
-    const rpm = D.rpm, at = (q: number) => av / p.top[q - 1] * 8200, side = Math.abs(c.sideSpeed) / Math.max(av, 4);
-    if (g < 6 && rpm > 7650 && at(g + 1) > 4300 && c.air < .02 && brake < .1) { D.shift(1); this.wait = .28; }
-    else if (g > 1 && at(g - 1) < (brake > .15 ? 6900 : o.throttle > .5 ? 5300 - 700 * Math.min(1, side * 3) : 4700) && at(g) < 6200) { D.shift(-1); this.wait = brake > .15 ? .20 : .35; }
+    const refRpm = p.limiter + 20, kRpm = refRpm / 8200;
+    const rpm = D.rpm, at = (q: number) => av / p.top[q - 1] * refRpm, side = Math.abs(c.sideSpeed) / Math.max(av, 4);
+    if (g < 6 && rpm > 7650 * kRpm && at(g + 1) > 4300 * kRpm && c.air < .02 && brake < .1) { D.shift(1); this.wait = .28; }
+    else if (g > 1 && at(g - 1) < (brake > .15 ? 6900 * kRpm : o.throttle > .5 ? (5300 - 700 * Math.min(1, side * 3)) * kRpm : 4700 * kRpm) && at(g) < 6200 * kRpm) { D.shift(-1); this.wait = brake > .15 ? .20 : .35; }
   }
 }

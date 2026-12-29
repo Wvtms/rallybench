@@ -41,7 +41,7 @@ export const TALK_KEYS: readonly (readonly [code: string, name: string])[] = [['
 
 /** What stays on this computer: the last choice; and in this tab: the choice for one room, so that it goes on when the page is loaded again. It never stands in the address: a link must not open a microphone. */
 export interface Memory { last(): Talk; choose(t: Talk): void; room(): [code: string, t: Talk]; stay(code: string, t: Talk): void }
-const LAST = 'trollvei84.voice', ROOM = 'trollvei84.voice.room';
+const LAST = 'apexrally.voice', ROOM = 'apexrally.voice.room';
 export const MEMORY: Memory = {
   last() { try { return talkOf(localStorage.getItem(LAST)); } catch { return 'off'; } }, choose(t) { try { if (t === 'off') localStorage.removeItem(LAST); else localStorage.setItem(LAST, t); } catch { /* then it is off again the next time */ } },
   room() { try { const [c, t] = JSON.parse(sessionStorage.getItem(ROOM) ?? ''); return [String(c), talkOf(t)]; } catch { return ['', 'off']; } }, stay(code, t) { try { if (t === 'off' || !code) sessionStorage.removeItem(ROOM); else sessionStorage.setItem(ROOM, JSON.stringify([code, t])); } catch { /* then it has to be switched on once more */ } },

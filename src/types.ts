@@ -12,6 +12,60 @@ export interface DriveInput {
   shiftUp: boolean;
   shiftDown: boolean;
   reset: boolean;
+  /** held while deploying F1 ERS or Arcade N2O (KeyN / ShiftRight / touch button) */
+  boost?: boolean;
+}
+
+export type GameModeId = 'rally' | 'f1' | 'arcade';
+export type SectorColor = 'none' | 'purple' | 'green' | 'yellow';
+
+export interface F1SectorHud {
+  index: 1 | 2 | 3;
+  time: number | null;
+  color: SectorColor;
+  active: boolean;
+  delta: number | null;
+}
+
+export interface F1TelemetryHud {
+  sectors: [F1SectorHud, F1SectorHud, F1SectorHud];
+  currentSector: 1 | 2 | 3;
+  currentSectorTime: number;
+  drsOpen: boolean;
+  drsReady: boolean;
+  /** 0 … 1 */
+  ers: number;
+  ersState: 'idle' | 'harvest' | 'deploy';
+  gLat: number;
+  gLong: number;
+  gTotal: number;
+}
+
+export type ArcadeMedal = 'SSS' | 'S' | 'A' | 'B' | 'C';
+
+export interface ArcadeHud {
+  timeLeft: number;
+  nextCheckpointDist: number;
+  /** 0 … 1 progress within current 350m checkpoint segment */
+  checkpointProgress: number;
+  checkpointsPassed: number;
+  score: number;
+  driftPending: number;
+  driftCombo: number;
+  isDrifting: boolean;
+  /** 0 … 1 countdown progress toward 2.6s auto-bank */
+  settleProgress: number;
+  broken: boolean;
+  /** 0 … 1 N2O tank */
+  nitro: number;
+  nitroActive: boolean;
+  medal: ArcadeMedal;
+  medalTitle: string;
+  banner: string;
+  bannerTone: 'bonus' | 'bank' | 'break' | '';
+  timedOut: boolean;
+  totalDriftScore: number;
+  maxDriftBank: number;
 }
 
 /** One road wheel. Order everywhere: front left, front right, rear left, rear right. */
@@ -125,11 +179,34 @@ export const DEFAULT_SETTINGS: Settings = {
 
 /** Times of a run, seconds. */
 /** driver: who drove, missing = the player; a run of the computer (demo, tests) never is a best time and has no previousBest */
-export interface RunResult { time: number; splits: number[]; penalties: number; best: boolean; previousBest: number | null; topSpeed: number; driver?: 'player' | 'computer'; /** the run as inputs of the driver, a text of 2 to 20 kB; src/game/check.ts drives it again and finds the time by itself */ record?: string }
+export interface RunResult {
+  time: number;
+  splits: number[];
+  penalties: number;
+  best: boolean;
+  previousBest: number | null;
+  topSpeed: number;
+  driver?: 'player' | 'computer';
+  /** the run as inputs of the driver, a text of 2 to 20 kB; src/game/check.ts drives it again and finds the time by itself */
+  record?: string;
+  mode?: GameModeId;
+  carCode?: string;
+  carName?: string;
+  f1Sectors?: [F1SectorHud, F1SectorHud, F1SectorHud];
+  arcadeScore?: number;
+  arcadeMedal?: ArcadeMedal;
+  arcadeMedalTitle?: string;
+  arcadeTimedOut?: boolean;
+  arcadeCheckpoints?: number;
+  arcadeDriftScore?: number;
+}
 
 /** What the interface shows; passed every frame. */
 export interface HudState {
   phase: Phase;
+  mode?: GameModeId;
+  carCode?: string;
+  carName?: string;
   /** only in an online race: the player has opened the menu, the race goes on */
   held?: boolean;
   /** 3, 2, 1, 0 = go; only in the countdown */
@@ -142,6 +219,8 @@ export interface HudState {
   rpm: number;
   /** progress over the stage 0 … 1 and metres to go */
   progress: number; toGo: number;
+  /** multi-lap extended stage tracking */
+  lap?: number; totalLaps?: number;
   splits: { at: number; time: number; delta: number | null }[];
   best: number | null;
   /** next corner for the pace note: metres to it, 1 = hairpin … 6 = flat out, side −1 / +1 */
@@ -149,4 +228,6 @@ export interface HudState {
   wrongWay: boolean; offRoad: boolean;
   result: RunResult | null;
   fps: number;
+  f1?: F1TelemetryHud | null;
+  arcade?: ArcadeHud | null;
 }

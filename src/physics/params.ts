@@ -1,4 +1,4 @@
-/** Numbers of the car "VARG R4". Mass, springs, dampers, bars, tyre and gear speeds come from the simulation of the film (drive.py, hardpoints.py); what the film did not need (tyre curves, engine, differentials) is chosen to fit them. */
+/** Baseline 480Hz rigid-body & 4-wheel suspension/tyre/powertrain parameters for APEX RALLY. Individual cars in src/game/garage.ts derive their own CarParams from this baseline. */
 
 export const G = 9.81;
 /** Physics steps per second. */

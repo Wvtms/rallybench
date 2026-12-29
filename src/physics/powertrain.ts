@@ -18,7 +18,7 @@ export const PULL = { rpm: 3800, gas: 6600, open: .02, bite: .15 };
 const KEPT = ['w', 'gear', 'throttle', 'boost', 'clutch', 'limiter', 'shiftTime', 'shiftDir', 'target', 'from', 'clutchTorque', 'turbo', 'pressure', 'cut', 'load', 'heat', 'raw', 'wait', 'seed', 'centre', 'grab', 'coast', 'shock', 'P'];
 
 export class Powertrain {
-  readonly p: CarParams;
+  p: CarParams;
   /** engine speed, rad/s */
   w = 110;
   gear = 1; throttle = 0; boost = 0; clutch = 0; limiter = false;
@@ -35,9 +35,16 @@ export class Powertrain {
   private heat = 0; private raw = 0; private wait = 0;
   private P = new Float64Array(8); private ratio = new Float64Array(8);
 
-  constructor(p: CarParams = CAR) { this.p = p; for (let g = 1; g <= 6; g++) this.ratio[g] = 8200 / RPM / (p.top[g - 1] / p.tyreR); this.ratio[7] = -8200 / RPM / (p.topReverse / p.tyreR); }
+  constructor(p: CarParams = CAR) { this.p = p; this.setParams(p); }
 
-  reset(rpm = 1050, gear = 1) { this.w = rpm / RPM; this.gear = this.target = this.from = gear; this.throttle = this.boost = this.pressure = this.load = this.cut = this.pop = this.heat = this.raw = this.wait = 0; this.turbo = .34; this.shiftTime = 9; this.shiftDir = 0; this.centre = this.grab = 1; this.coast = this.shock = 0; this.limiter = false; this.clutch = 0; this.seed = 1; this.P.fill(0); }
+  setParams(p: CarParams) {
+    this.p = p;
+    const refRpm = p.limiter + 20;
+    for (let g = 1; g <= 6; g++) this.ratio[g] = refRpm / RPM / (p.top[g - 1] / p.tyreR);
+    this.ratio[7] = -refRpm / RPM / (p.topReverse / p.tyreR);
+  }
+
+  reset(rpm = 1050, gear = 1) { this.w = Math.max(rpm, this.p.idle) / RPM; this.gear = this.target = this.from = gear; this.throttle = this.boost = this.pressure = this.load = this.cut = this.pop = this.heat = this.raw = this.wait = 0; this.turbo = .34; this.shiftTime = 9; this.shiftDir = 0; this.centre = this.grab = 1; this.coast = this.shock = 0; this.limiter = false; this.clutch = 0; this.seed = 1; this.P.fill(0); }
 
   /** The state as numbers, see Car.carry. */
   carry(a: Float32Array, o: number, read: boolean): number { return carry(this, KEPT, a, o, read); }

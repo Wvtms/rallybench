@@ -3,10 +3,10 @@
  *  What was baked for the stage (light, water, height) is looked up at the old place: narrow(). The stage of the solo runs and of the world table knows nothing of this file. */
 
 /** Metres that each side of the road wins; up to EDGE metres the tarmac is stretched, from there to VERGE everything keeps its shape, between VERGE and END the wood is pressed together. */
-export const MORE = 1.1, EDGE = 2.3, VERGE = 3.7, END = 14;
+export const MORE = 2.1, EDGE = 2.3, VERGE = 3.7, END = 18;
 
-/** Is this the page of an online race (?race=…)? Initially read from the address. Change only between scenes, with the previous loop stopped. */
-export let WIDE = typeof location === 'object' && /[?&]race(=|&|$)/.test(location.search ?? '');
+/** 8.8m super-wide stage active by default in the browser (disabled only for exact film frame tests or ?narrow=1). */
+export let WIDE = typeof location === 'object' ? !/[?&](narrow=1|film=)(&|$)/.test(location.search ?? '') : false;
 
 /** Where the place d metres to the right of the centre line has gone. */
 export function widen(d: number): number {

@@ -6,7 +6,7 @@ export interface Profile {
   left: Travel; right: Travel; gas: Travel; brake: Travel;
   up?: number; down?: number; hand?: number; /** held to talk in an online race (src/ui/voice.ts) */ talk?: number;
 }
-const key = 'trollvei84.wheel.v1';
+const key = 'apexrally.wheel.v1';
 export const channels = (g: Gamepad) => [...g.axes, ...g.buttons.map(b => b.value)];
 const value = (g: Gamepad, i: number) => i < g.axes.length ? g.axes[i] : g.buttons[i - g.axes.length]?.value;
 const matches = (p: Profile, g: Gamepad) => p.id === g.id && p.axes === g.axes.length && p.buttons === g.buttons.length;

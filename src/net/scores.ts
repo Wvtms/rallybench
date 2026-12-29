@@ -4,7 +4,7 @@ import { TOP, cut, tagOf, type Board, type Post } from './rules.ts';
 
 /** Beside the page of the game, or the full address of a table somewhere else. */
 const URL = 'api/scores';
-const KEY = 'trollvei84.world', PATIENCE = 4000, FRESH = 60e3;
+const KEY = 'apexrally.world', PATIENCE = 4000, FRESH = 60e3;
 
 /** best: milliseconds of the best run that the table knows, by board and name; wait: runs that could not be sent. */
 interface Memory { best: Record<string, number>; wait: Post[] }

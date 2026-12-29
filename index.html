@@ -1,35 +1,43 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Trollvei 84: a rally stage in your browser</title>
-<meta name="description" content="Drive a rally car down 1.5 km of wet road through an autumn forest. Drawn in real time with WebGPU, free and open source, nothing to install.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<title>APEX RALLY 极速版 · WebGPU 实时竞速</title>
+<meta name="description" content="APEX RALLY 极速版：浏览器原生 WebGPU 480Hz 拟真竞速。支持拉力计时/1v1 对决、F1 排位赛（DRS/ERS）与街机漂移续命三大模式，6 台原创赛车实时涂装切换。">
 <meta name="theme-color" content="#0b0e0d">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://rallybenchbymatthewabides.xyz/">
-<link rel="canonical" href="https://rallybenchbymatthewabides.xyz/">
-<meta property="og:title" content="Trollvei 84">
-<meta property="og:description" content="Drive a rally car down 1.5 km of wet road through an autumn forest. Drawn in real time in the browser with WebGPU.">
-<meta property="og:image" content="https://rallybenchbymatthewabides.xyz/preview.jpg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A rally car from behind on a wet road through an autumn forest, spray from its wheels, and a yellow road sign: Trollvei 84">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:site" content="@matthewabides">
-<meta name="twitter:creator" content="@matthewabides">
-<link rel="icon" href="/icons/icon-32.png" type="image/png" sizes="32x32">
+<meta property="og:title" content="APEX RALLY 极速版">
+<meta property="og:description" content="WebGPU 480Hz 次世代网页赛车：拉力 / F1 / 街机三大模式 · 6 车实时车库 · 动态天气与手机多模式触控。">
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="/icons/icon-180.png">
 <link rel="manifest" href="/icons/site.webmanifest">
-<style>html,body{margin:0;height:100%;background:#0b0e0d;overflow:hidden;overscroll-behavior:none}#view{position:fixed;inset:0;width:100vw;height:100vh;display:block}noscript{position:fixed;inset:0;display:grid;place-items:center;font:18px/1.5 system-ui,sans-serif;color:#e9e4d8}</style>
+<style>*,*::before,*::after{touch-action:manipulation;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;background:#0b0e0d;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}#view{position:fixed;inset:0;width:100vw;height:100vh;width:100dvw;height:100dvh;display:block;touch-action:none}noscript{position:fixed;inset:0;display:grid;place-items:center;font:18px/1.5 system-ui,sans-serif;color:#e9e4d8}</style>
 </head>
-<body><canvas id="view" tabindex="-1"></canvas><noscript>This game needs JavaScript and WebGPU.</noscript>
-<!-- Phones and tablets get a small page of their own, nothing of the game is loaded there. ?pc=1 loads the game in any case. Browsers without WebGPU get a page that names the ones that have it. -->
-<script type="module">
-import { forced, isHandheld } from '/src/ui/device.ts';
-if (isHandheld() && !forced()) import('/src/ui/handheld.ts'); else if (!navigator.gpu) import('/src/ui/nogpu.ts'); else import('/src/main.ts');
+<body><canvas id="view" tabindex="-1"></canvas><noscript>运行本游戏需要启用 JavaScript 与 WebGPU 支持。</noscript>
+<script>
+(function(){
+  var pd=function(e){if(e.cancelable)e.preventDefault();};
+  document.addEventListener('gesturestart',pd,{passive:false});
+  document.addEventListener('gesturechange',pd,{passive:false});
+  document.addEventListener('gestureend',pd,{passive:false});
+  document.addEventListener('dblclick',pd,{passive:false});
+  var lastEnd=0;
+  document.addEventListener('touchend',function(e){
+    var now=Date.now();
+    var t=e.target;
+    var isUiClick=t&&t.closest&&t.closest('button,a,input,select,label');
+    if(now-lastEnd<=350&&!isUiClick&&e.cancelable)e.preventDefault();
+    lastEnd=now;
+  },{passive:false});
+})();
 </script>
-<script nomodule>document.body.innerHTML = '<p style="font:22px/1.5 sans-serif;color:#efeadd;padding:2em">This is only playable on PC, in a browser with WebGPU.</p>';</script>
+<script type="module">
+if (!navigator.gpu) import('/src/ui/nogpu.ts'); else import('/src/main.ts');
+</script>
+<script nomodule>document.body.innerHTML = '<p style="font:22px/1.5 sans-serif;color:#efeadd;padding:2em">需要支持 WebGPU 的现代浏览器（如 iOS 26+ Safari 或 Android Chrome 121+）。</p>';</script>
 </body>
 </html>

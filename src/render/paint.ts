@@ -4,9 +4,8 @@
 import { shader } from '../core/gpu';
 import type { Textures } from '../core/textures';
 
-/** Colours as #rrggbb: where the first car is cream, red and navy; the number on the roof. */
+/** Colours as #rrggbb: body panels, side/bonnet stripes, rear quarters/roof plate, and roof digits. */
 export interface Livery { number: number; body: string; stripes: string; rear: string; roof: string }
-export const FIRST = 84, SECOND: Livery = { number: 17, body: '#0f4a31', stripes: '#e8e2cf', rear: '#d9a51e', roof: '#0f4a31' };
 
 const STRIP = 1024, SHEET = 512, INK = '#16140f';
 /** Fields of the picture in which the number stands. All of them are mirrored: turn 0 reads downwards, 1 upwards, 2 is upside down. x, y, w, h: what is cleaned and written anew; at: middle of each figure; high: height of the figures, all in texels. clean: 1 = white figures on paint, 2 = black ones on a plate. */
@@ -19,7 +18,7 @@ const FIELDS: Field[] = [
   { x: 2002, y: 3092, w: 25, h: 24, at: [[2009, 3104], [2020, 3103]], high: 19, turn: 2, heavy: false, clean: 2 },            // and at the front
 ];
 /** Stickers and lettering that keep their colours: x0, y0, x1, y1. */
-const KEEP = [[84, 990, 340, 1078], [1398, 1008, 1660, 1106], [76, 150, 160, 306], [1050, 2740, 1240, 2900], [2930, 2790, 3085, 2950], [1240, 3020, 1370, 3070], [2590, 3020, 2715, 3070], [2920, 3140, 3870, 3260], [1100, 3680, 1770, 3880], [3340, 3580, 4096, 3780], [1780, 2480, 2310, 2562], [2080, 2760, 2630, 2850], [590, 1850, 730, 1990]];
+const KEEP = [[84, 990, 340, 1078], [1398, 1008, 1660, 1106], [76, 150, 160, 306], [1050, 2740, 1240, 2900], [2930, 2790, 3085, 2950], [1240, 3020, 1370, 3070], [2590, 3020, 2715, 3070], [2920, 3140, 3870, 3260], [1100, 3680, 1770, 3880], [3340, 3580, 4096, 3780], [1780, 2480, 2310, 2562], [2080, 2760, 2630, 2850]];
 /** The two plates on the doors and that at the back, whole. */
 const PLATES = [[994, 2390, 1304, 2745], [2832, 2446, 3140, 2806], [3918, 200, 4030, 706]];
 const box = (r: number[]) => `vec4f(${r.map(v => v.toFixed(1)).join(', ')})`;
@@ -45,6 +44,25 @@ fn bright(c: vec3f) -> f32 { return dot(c, vec3f(.2126, .7152, .0722)); }
     let r = field[k]; let q = p - r.xy; if (any(q < vec2f(0)) || any(q > r.zw)) { continue; } let ink = textureLoad(marks, vec2u(sheet[k].xy + q), 0); let edge = sat(min(min(q.x, q.y), min(r.z - q.x, r.w - q.y)) / 6);
     if (sheet[k].z < 1.5) { c = mix(c, L.rear.rgb, sat((bright(s) - 1.3 * bright(NAVY)) * 40)); c = mix(c, L.roof.rgb, ink.a); }
     else { let paper = vec3f(.80, .79, .75); c = mix(s, max(s, paper * (.90 + .1 * bright(s))), edge); c = mix(c, lin(vec3f(.086, .078, .06)), ink.a * .96); }
+  }
+  if (!BARE) {
+    // Red mudflaps (VARG removal)
+    let inFlap = (all(p > vec2f(10.0, 3120.0)) && all(p < vec2f(128.0, 3200.0)))
+      || (all(p > vec2f(1490.0, 3130.0)) && all(p < vec2f(1548.0, 3255.0)))
+      || (all(p > vec2f(2210.0, 3160.0)) && all(p < vec2f(2485.0, 3248.0)));
+    if (inFlap) { c = mix(c, vec3f(.18, .016, .014) * (.78 + .32 * s.r), sat((s.g - .04) * 10.0)); }
+    // Front wheel-arch rubber guards (VARG removal)
+    let inGuard = (all(p > vec2f(1305.0, 2480.0)) && all(p < vec2f(1358.0, 2660.0)))
+      || (all(p > vec2f(2775.0, 2530.0)) && all(p < vec2f(2828.0, 2710.0)));
+    if (inGuard) { c = mix(c, vec3f(.055, .052, .048), sat((bright(s) - .07) * 9.0)); }
+    // TROLLVEI KONTROLL 84 circular stickers
+    let inKons = (all(p > vec2f(590.0, 1852.0)) && all(p < vec2f(728.0, 1988.0)))
+      || (all(p > vec2f(2800.0, 1492.0)) && all(p < vec2f(2930.0, 1618.0)));
+    if (inKons) { c = vec3f(.024, .025, .028); }
+    // Door rally-plate headers (TROLLVEI 1986 RALLY removal)
+    let inDoorHdr = (all(p > vec2f(1002.0, 2404.0)) && all(p < vec2f(1064.0, 2730.0)))
+      || (all(p > vec2f(3068.0, 2460.0)) && all(p < vec2f(3130.0, 2788.0)));
+    if (inDoorHdr) { c = mix(vec3f(.012, .022, .058), L.stripes.rgb, .82); }
   }
   textureStore(now, at, vec4f(enc(c), 1));
 }

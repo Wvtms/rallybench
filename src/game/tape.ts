@@ -25,7 +25,7 @@ export class Tape {
 }
 
 // ---------------------------------------------------------------- best run
-const KEY = 'trollvei84.best', HZ = 15, N = 9;
+const KEY = 'apexrally.best', HZ = 15, N = 9;
 export interface Best { time: number; splits: number[]; ghost: Ghost | null }
 
 /** Place and attitude of the best run, 15 times a second. */

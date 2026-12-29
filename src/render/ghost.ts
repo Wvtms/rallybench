@@ -56,7 +56,7 @@ export class Ghost implements WorldPart {
   late(pass: GPURenderPassEncoder, v: WorldView) {
     const set = this.set; if (this.show <= 0 || !set || v.target !== 'main') return; const f = v.data.f, c = v.data.pos, x = this.data[12] - c[0], y = this.data[13] - c[1], z = this.data[14] + .8 - c[2]; if (x * x + y * y + z * z > FAR * FAR) return;
     for (let o = PLANES_AT; o < PLANES_AT + 20; o += 4) if (f[o] * x + f[o + 1] * y + f[o + 2] * z + f[o + 3] < -RADIUS) return;
-    pass.setBindGroup(1, this.group); pass.setBindGroup(2, set.group); pass.setVertexBuffer(0, set.vb); pass.setIndexBuffer(set.ib, 'uint32');
+    pass.setBindGroup(1, this.group); pass.setBindGroup(2, this.R.car.car.paint.get('exterior')?.group ?? set.group); pass.setVertexBuffer(0, set.vb); pass.setIndexBuffer(set.ib, 'uint32');
     for (let k = 0; k < 2; k++) { pass.setPipeline(k ? this.lightPipe : this.tagPipe); for (const r of this.runs) pass.drawIndexed(r.count, 1, r.first, 0, r.id); }
   }
 }

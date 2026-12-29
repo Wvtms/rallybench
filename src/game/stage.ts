@@ -2,6 +2,7 @@
 import type { Weather } from '../types.ts';
 import { centrePoint, type Track } from '../world/track.ts';
 import { curve } from './mat.ts';
+import { getWeatherPreset } from './world_mods.ts';
 
 /** Place of the car (its middle) at the start and where the clock stops. Behind the finish 104 m are left to brake. */
 export const START = 10, FINISH = 1500;
@@ -16,7 +17,16 @@ const FOG = [[0, 1], [300, 1.1], [360, 1.35], [420, 1.25], [500, 1], [1604, 1]] 
 const SKY = [[0, 1], [1604, 1]] as const;
 const RAD = Math.PI / 180;
 export const newWeather = (): Weather => ({ rain: .8, sun: 0, sunAzimuth: -41 * RAD, sunElevation: 9 * RAD, fog: 1, sky: 1 });
-export function weatherAt(s: number, o: Weather) { const late = s > 850; o.sun = curve(SUN, s); o.rain = curve(RAIN, s); o.fog = curve(FOG, s); o.sky = curve(SKY, s); o.sunAzimuth = (late ? -76.5 : -41) * RAD; o.sunElevation = (late ? 6.9 : 9) * RAD; }
+export function weatherAt(s: number, o: Weather) {
+  const w = getWeatherPreset();
+  const late = s > 850;
+  o.sun = w.sun !== null ? w.sun : curve(SUN, s);
+  o.rain = w.rain !== null ? w.rain : curve(RAIN, s);
+  o.fog = w.fog !== null ? w.fog * (0.94 + 0.12 * Math.sin(s * 0.008)) : curve(FOG, s);
+  o.sky = w.sky !== null ? w.sky : curve(SKY, s);
+  o.sunAzimuth = (w.sunAzDeg !== null ? w.sunAzDeg : (late ? -76.5 : -41)) * RAD;
+  o.sunElevation = (w.sunElDeg !== null ? w.sunElDeg : (late ? 6.9 : 9)) * RAD;
+}
 
 // ---------------------------------------------------------------- pace notes
 export interface Note {
@@ -37,13 +47,13 @@ export function paceNotes(track: Track): Note[] {
     if (turn > .10) {
       // begin and end where a third of the tightest curvature is reached
       let a = i, b = j - 1; while (a < b && Math.abs(k[a]) < top / 3) a++; while (b > a && Math.abs(k[b]) < top / 3) b--; const R = 1 / top, grade = gradeOf(R), mean = (p: number, q: number) => { let m = 0, c = 0; for (let e = p; e < q; e++) { m += Math.abs(k[e]); c++; } return m / Math.max(c, 1); };
-      let text = grade === 1 ? `hairpin ${side < 0 ? 'left' : 'right'}` : `${grade} ${side < 0 ? 'left' : 'right'}`; if (b - a > 82) text += ' long'; if (mean(a + (b - a) * .6 | 0, b) > 1.25 * mean(a, a + (b - a) * .4 | 0)) text += ' tightens'; else if (mean(a + (b - a) * .6 | 0, b) < .72 * mean(a, a + (b - a) * .4 | 0)) text += ' opens';
+      let text = grade === 1 ? `发卡${side < 0 ? '左弯' : '右弯'}` : `${grade} ${side < 0 ? '左弯' : '右弯'}`; if (b - a > 82) text += ' 长弯'; if (mean(a + (b - a) * .6 | 0, b) > 1.25 * mean(a, a + (b - a) * .4 | 0)) text += ' 变急'; else if (mean(a + (b - a) * .6 | 0, b) < .72 * mean(a, a + (b - a) * .4 | 0)) text += ' 变宽';
       out.push({ s0: a * ds, s1: b * ds, grade, side, radius: R, text });
     } i = j;
   }
   // what else a driver wants to hear
-  const jump = track.meta.jump; if (jump) out.push({ s0: jump - 6, s1: jump + 6, grade: 0, side: 0, radius: 0, text: 'jump, stay straight' });
+  const jump = track.meta.jump; if (jump) out.push({ s0: jump - 6, s1: jump + 6, grade: 0, side: 0, radius: 0, text: '飞跳 · 保持直线' });
   const over = (s0: number, s1: number) => { let m = 0; for (let s = s0 - 12; s < Math.min(s1, s0 + 25); s += 2) m = Math.max(m, 2 * track.profile(s) - track.profile(s - 14) - track.profile(s + 14)); return m; };
-  out.sort((a, b) => a.s0 - b.s0); for (let i = 0; i < out.length; i++) { const c = out[i]; if (!c.grade) continue; if (over(c.s0, c.s1) > .75) c.text += ' over crest'; const q = out[i + 1]; if (q && q.grade && q.s0 - c.s1 < 32) c.text += ` into ${q.grade === 1 ? 'hairpin' : q.grade} ${q.side < 0 ? 'left' : 'right'}`; }
+  out.sort((a, b) => a.s0 - b.s0); for (let i = 0; i < out.length; i++) { const c = out[i]; if (!c.grade) continue; if (over(c.s0, c.s1) > .75) c.text += ' 过坡峰'; const q = out[i + 1]; if (q && q.grade && q.s0 - c.s1 < 32) c.text += ` 接 ${q.grade === 1 ? '发卡' : q.grade + '级'}${q.side < 0 ? '左弯' : '右弯'}`; }
   return out;
 }

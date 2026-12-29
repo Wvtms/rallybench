@@ -5,23 +5,45 @@ export class Unsupported extends Error {}
 export interface Gpu { device: GPUDevice; queue: GPUQueue; adapter: GPUAdapter; bc: boolean; timestamps: boolean; canvasFormat: GPUTextureFormat; name: string }
 
 export async function initGpu(onLost: (reason: string) => void): Promise<Gpu> {
-  if (!('gpu' in navigator)) throw new Unsupported('This browser has no WebGPU.');
+  if (!('gpu' in navigator)) throw new Unsupported('当前浏览器暂不支持 WebGPU。');
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }) ?? await navigator.gpu.requestAdapter();
-  if (!adapter) throw new Unsupported('No graphics adapter that works with WebGPU was found.');
+  if (!adapter) throw new Unsupported('未检测到兼容 WebGPU 的图形处理器（显卡）。');
   const need: GPUFeatureName[] = ['indirect-first-instance'], want: GPUFeatureName[] = ['texture-compression-bc', 'timestamp-query', 'float32-filterable', 'shader-f16', 'rg11b10ufloat-renderable', 'subgroups' as GPUFeatureName];
-  for (const f of need) if (!adapter.features.has(f)) throw new Unsupported(`The graphics driver lacks "${f}".`);
-  const l = adapter.limits, up = (v: number, max: number) => Math.min(v, max);
-  const requiredLimits: Record<string, number> = {
-    maxTextureDimension2D: up(l.maxTextureDimension2D, 16384), maxBufferSize: up(l.maxBufferSize, 1 << 30), maxStorageBufferBindingSize: up(l.maxStorageBufferBindingSize, 1 << 30), maxStorageBuffersPerShaderStage: up(l.maxStorageBuffersPerShaderStage, 10),
-    maxSampledTexturesPerShaderStage: up(l.maxSampledTexturesPerShaderStage, 48), maxColorAttachmentBytesPerSample: up(l.maxColorAttachmentBytesPerSample, 64), maxBindingsPerBindGroup: up(l.maxBindingsPerBindGroup, 1000),
-    maxComputeWorkgroupStorageSize: up(l.maxComputeWorkgroupStorageSize, 32768), maxComputeInvocationsPerWorkgroup: up(l.maxComputeInvocationsPerWorkgroup, 512), maxInterStageShaderVariables: up(l.maxInterStageShaderVariables, 28),
+  for (const f of need) if (!adapter.features.has(f)) throw new Unsupported(`当前显卡驱动缺少必要的 WebGPU 特性：“${f}”。`);
+  const l = adapter.limits as unknown as Record<string, number>;
+  const desiredLimits: Record<string, number> = {
+    maxTextureDimension2D: 16384,
+    maxBufferSize: 1 << 30,
+    maxStorageBufferBindingSize: 1 << 30,
+    maxStorageBuffersPerShaderStage: 10,
+    maxSampledTexturesPerShaderStage: 48,
+    maxColorAttachmentBytesPerSample: 64,
+    maxBindingsPerBindGroup: 1000,
+    maxComputeWorkgroupStorageSize: 32768,
+    maxComputeInvocationsPerWorkgroup: 512,
+    maxInterStageShaderVariables: 28,
   };
-  if (l.maxSampledTexturesPerShaderStage < 32) throw new Unsupported('The graphics driver allows too few textures per shader.');
+  const requiredLimits: Record<string, number> = {};
+  for (const [k, max] of Object.entries(desiredLimits)) {
+    const v = l[k];
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) requiredLimits[k] = Math.min(v, max);
+  }
+  if ((l.maxSampledTexturesPerShaderStage ?? 0) < 32) throw new Unsupported('当前显卡驱动单阶段可采样贴图数量不足，无法运行 WebGPU 渲染器。');
   const features = [...need, ...want.filter(f => adapter.features.has(f))];
-  const device = await adapter.requestDevice({ requiredFeatures: features, requiredLimits });
+  let device: GPUDevice;
+  try {
+    device = await adapter.requestDevice({ requiredFeatures: features, requiredLimits });
+  } catch (err) {
+    // Fallback for mobile drivers that advertise optional features (e.g. subgroups / shader-f16) but reject them on device creation.
+    const safeWant: GPUFeatureName[] = ['texture-compression-bc', 'float32-filterable', 'rg11b10ufloat-renderable'];
+    const safeFeatures = [...need, ...safeWant.filter(f => adapter.features.has(f))];
+    console.warn('GPU full device request failed, retrying with safe feature set:', err);
+    device = await adapter.requestDevice({ requiredFeatures: safeFeatures, requiredLimits });
+  }
   device.lost.then(i => { if (i.reason !== 'destroyed') onLost(i.message); });
   device.addEventListener('uncapturederror', e => { const m = (e as GPUUncapturedErrorEvent).error.message; if (errors++ < 12) console.error('GPU:', m); });
-  return { device, queue: device.queue, adapter, bc: device.features.has('texture-compression-bc'), timestamps: device.features.has('timestamp-query'), canvasFormat: navigator.gpu.getPreferredCanvasFormat(), name: `${adapter.info.vendor} ${adapter.info.architecture} ${adapter.info.description}`.trim() };
+  const info = adapter.info ?? { vendor: '', architecture: '', description: '' };
+  return { device, queue: device.queue, adapter, bc: device.features.has('texture-compression-bc'), timestamps: device.features.has('timestamp-query'), canvasFormat: navigator.gpu.getPreferredCanvasFormat(), name: `${info.vendor ?? ''} ${info.architecture ?? ''} ${info.description ?? ''}`.trim() };
 }
 let errors = 0;
 

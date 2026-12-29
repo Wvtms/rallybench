@@ -15,9 +15,12 @@
  *   ?race=ABC234&way=served         tests of the connection: only over the server; straight = not from page to page inside of one browser
  *   ?s=300&dmg=front:12,left:6:.3   the car that stands there has just been hit (blows: Damage.strike in src/damage/model.ts)
  */
-import type { CameraMode, Quality } from '../types';
+import type { CameraMode, GameModeId, Quality } from '../types';
 import { cleanCode } from '../net/code';
 import { contactOf, type Contact } from '../net/contact';
+import type { AiTier } from '../game/ai_rival';
+import { GARAGE_ORDER, type CarId } from '../game/garage';
+import { MODE_ORDER } from '../game/modes';
 
 export interface Params {
   /** frame of the film, 1 …, or null = game */
@@ -47,6 +50,12 @@ export interface Params {
   ghost: number | null;
   /** the room of an online race, '' = a new one, null = the solo game (src/world/wide.ts looks for the same word) */
   race: string | null; /** no room yet, the page looks for an opponent */ any: boolean; /** the two in the room do not know each other */ random: boolean; /** the start number that the search has promised, 0 or 1 */ side: number; /** may the cars touch each other in a new room */ contact: Contact; /** ways between the two pages that a test wants to see */ way: string | null;
+  /** offline 1v1 AI rival difficulty tier or custom pace multiplier (null = off) */
+  ai: AiTier | number | null;
+  /** initial game mode override (?mode=rally|f1|arcade) */
+  mode: GameModeId | null;
+  /** initial garage car override (?garage=f1|wrc|groupb|drift|hillclimb|gtr) */
+  garage: CarId | null;
   /** another folder with the data of the car */
   car: string | null;
   /** true when the page is driven by a test: starts without a click, tells the numbers of every frame */
@@ -61,6 +70,6 @@ export function readParams(search = location.search): Params {
   const film = num('film') ?? (q.has('shot') ? num('f') ?? 1 : null), still = film !== null, drives = on('auto', false) || q.has('keys') || q.has('s');
   return {
     film, shot: q.get('shot') ?? 'hero', s: num('s'), auto: on('auto', false), keys: q.get('keys'), cam: pick('cam', CAMS), ui: on('ui', !still), stats: on('stats', false), audio: on('audio', !still), w: num('w'), h: num('h'), scale: num('scale') ?? (still ? 1 : null), quality: pick('quality', QUALITIES),
-    sun: num('sun'), rain: num('rain'), fog: num('fog'), mb: num('mb'), lod: num('lod'), grain: num('grain'), frames: num('frames') ?? (still ? 40 : 60), live: on('live', false), step: num('step'), hz: num('hz'), out: num('out'), dist: num('dist') ?? 6, up: num('up') ?? 1.6, dmg: q.get('dmg'), ghost: num('ghost'), race: q.has('race') ? cleanCode(q.get('race')) : null, any: q.get('race') === 'any', random: on('random', false) && cleanCode(q.get('race')) !== '', side: q.get('side') === '1' ? 1 : 0, contact: contactOf(q.get('contact')), way: q.get('way'), car: q.get('car'), no: (q.get('no') ?? '').split(',').filter(Boolean), test: still || drives || q.has('step') || on('test', false),
+    sun: num('sun'), rain: num('rain'), fog: num('fog'), mb: num('mb'), lod: num('lod'), grain: num('grain'), frames: num('frames') ?? (still ? 40 : 60), live: on('live', false), step: num('step'), hz: num('hz'), out: num('out'), dist: num('dist') ?? 6, up: num('up') ?? 1.6, dmg: q.get('dmg'), ghost: num('ghost'), race: q.has('race') ? cleanCode(q.get('race')) : null, any: q.get('race') === 'any', random: on('random', false) && cleanCode(q.get('race')) !== '', side: q.get('side') === '1' ? 1 : 0, contact: contactOf(q.get('contact')), way: q.get('way'), ai: (() => { if (!q.has('ai')) return null; const v = (q.get('ai') ?? '').toLowerCase(); if (v === 'rookie' || v === 'easy') return 'rookie'; if (v === 'ace' || v === 'hard') return 'ace'; if (v === 'pro' || v === 'normal' || v === '1' || v === '') return 'pro'; const n = num('ai'); return n !== null && n > 0.5 && n < 1.3 ? n : 'pro'; })(), mode: pick('mode', MODE_ORDER), garage: pick('garage', GARAGE_ORDER), car: q.get('car'), no: (q.get('no') ?? '').split(',').filter(Boolean), test: still || drives || q.has('step') || on('test', false),
   };
 }

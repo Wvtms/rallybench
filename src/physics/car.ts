@@ -36,7 +36,9 @@ const RIGHT = .5;
 const KEPT = ['pos', 'vel', 'rot', 'q', 'acc', 'heave', 'heaveV', 'spin', 'spinV', 'bendX', 'bendY', 'load', 'useX', 'useY', 'soft', 'dirt', 'wet', 'bang', 's', 'd', 't', 'air', 'sinceHit', 'scrapeT', 'lifted', 'fall'], WHEEL = ['x', 'v'];
 
 export class Car {
-  readonly p: CarParams; readonly track: Track; readonly drive: Powertrain; readonly body: Collider;
+  p: CarParams; readonly track: Track; readonly drive: Powertrain; readonly body: Collider;
+  /** F1 DRS wing open factor (0 … 1) and active ERS / N2O extra forward thrust (N) */
+  drs = 0; boostForce = 0;
   /** centre of mass in the world, velocity in the world, turning speed in car space (about X, Y, Z), attitude (x, y, z, w) and its matrix (columns: right, forward, up) */
   readonly pos = new Float64Array(3); readonly vel = new Float64Array(3); readonly rot = new Float64Array(3); readonly q = new Float64Array([0, 0, 0, 1]); readonly R = new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
   /** acceleration of the body in car space (right, forward, up), without gravity, smoothed */
@@ -59,7 +61,19 @@ export class Car {
 
   constructor(track: Track, p: CarParams = CAR) {
     this.track = track; this.p = p; this.drive = new Powertrain(p); this.body = new Collider(this);
-    const a = p.yFront - p.cgY, b = p.cgY - p.yRear, W = p.bodyMass * G; for (let i = 0; i < 4; i++) { this.wx[i] = i & 1 ? p.trackHalf : -p.trackHalf; this.wy[i] = i < 2 ? p.yFront : p.yRear; this.rest[i] = W * (i < 2 ? b : a) / (a + b) / 2; this.free[i] = p.tyreR + (this.rest[i] + p.cornerMass * G) / p.tyreRate; }
+    this.setParams(p);
+  }
+
+  /** Switch 480Hz vehicle physics tuning live (garage car change). */
+  setParams(p: CarParams) {
+    this.p = p; this.drive.setParams(p);
+    const a = p.yFront - p.cgY, b = p.cgY - p.yRear, W = p.bodyMass * G;
+    for (let i = 0; i < 4; i++) {
+      this.wx[i] = i & 1 ? p.trackHalf : -p.trackHalf;
+      this.wy[i] = i < 2 ? p.yFront : p.yRear;
+      this.rest[i] = W * (i < 2 ? b : a) / (a + b) / 2;
+      this.free[i] = p.tyreR + (this.rest[i] + p.cornerMass * G) / p.tyreRate;
+    }
   }
 
   /** Put the car on the road, standing (or rolling with speed v). */
@@ -145,8 +159,19 @@ export class Car {
     }
     { const f = this.fs, a = (this.heave[1] - this.heave[0]) * p.bar[0], b = (this.heave[3] - this.heave[2]) * p.bar[1]; f[0] -= a; f[1] += a; f[2] -= b; f[3] += b; }
     for (let i = 0; i < 4; i++) { const S = this.fs[i]; Fz += S; Mx += (this.wy[i] - p.cgY) * S; My -= this.wx[i] * S; }
-    // ---- air
-    { const k = p.drag * speed, X = -k * 1.6 * (vel[0] * rx0 + vel[1] * ry0 + vel[2] * rz0), Y = -k * vfwd, Z = -k * 2 * (vel[0] * ux + vel[1] * uy + vel[2] * uz), q = vfwd * vfwd; Fx += X; Fy += Y; Fz += Z - (p.liftFront + p.liftRear) * q; Mx += (p.airY - p.cgY) * Z - (p.airZ - p.cgZ) * Y - p.liftFront * q * (p.yFront - p.cgY) - p.liftRear * q * (p.yRear - p.cgY); My += (p.airZ - p.cgZ) * X; Mz -= 180 * rot[2] * Math.min(1, speed / 20); }
+    // ---- air, DRS drag reduction, and ERS / N2O propulsion
+    {
+      const drs = clamp(this.drs, 0, 1), dragEff = p.drag * (1 - .30 * drs), liftRearEff = p.liftRear * (1 - .24 * drs);
+      const k = dragEff * speed, X = -k * 1.6 * (vel[0] * rx0 + vel[1] * ry0 + vel[2] * rz0), Y = -k * vfwd, Z = -k * 2 * (vel[0] * ux + vel[1] * uy + vel[2] * uz), q = vfwd * vfwd;
+      Fx += X; Fy += Y; Fz += Z - (p.liftFront + liftRearEff) * q;
+      Mx += (p.airY - p.cgY) * Z - (p.airZ - p.cgZ) * Y - p.liftFront * q * (p.yFront - p.cgY) - liftRearEff * q * (p.yRear - p.cgY);
+      My += (p.airZ - p.cgZ) * X; Mz -= 180 * rot[2] * Math.min(1, speed / 20);
+      if (drs > .01 && sumLoad > 400 && c.throttle > .45 && vfwd > 16) Fy += 1150 * drs * c.throttle;
+      if (this.boostForce > 0 && sumLoad > 300 && vfwd > -2) {
+        const gripShare = clamp(sumLoad / ((p.bodyMass + 4 * p.cornerMass) * G * .75), .35, 1.15);
+        Fy += this.boostForce * gripShare;
+      }
+    }
     // ---- far over to one side: the car falls back on its wheels, unless it is already on its roof
     if (uz < .82 && uz > -.35) { const k = sst(.82, .62, uz) * sst(-.35, -.10, uz); My -= k * ((rz0 < 0 ? 1 : -1) * RIGHT * p.bodyMass * G + 700 * rot[1]); }
 

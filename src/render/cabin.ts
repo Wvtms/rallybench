@@ -3,6 +3,7 @@ import { bufferOf, shader, target } from '../core/gpu';
 import { halton, mat4, type Mat4 } from '../core/math';
 import type { Loader } from '../core/loader';
 import { WIDE } from '../world/wide';
+import { RIVAL_LIVERY, RIVAL_SPEC, getCarSpec, type GarageCarSpec } from '../game/garage';
 import type { DriverBody } from './body';
 import { Hurt } from './hurt';
 import { BELLY, Car, SETS, type CarView, type DrawKind } from './car';
@@ -59,10 +60,25 @@ export class CarLayer {
   async loadDamage(loader: Loader) {
     const h = new Hurt(this.R.gpu, this.car, this.R.frameLayout, this.car.code), T = this.R.textures, faces = ['ccw', 'cw'] as const, C = this.car;
     const [belly, hurt] = await Promise.allSettled([C.load(loader, T, 'floor').then(() => Promise.all([C.warm(['floor'], [], { depthOnly: true }), ...faces.flatMap(frontFace => [{ frontFace }, ...(this.rival ? [{ frontFace, fades: true }] : [])].map(o => C.warm(['floor'], [HDR], o)))])), h.load(loader, T)]);
-    if (belly.status === 'fulfilled') { h.addBelly(); C.bottom(h.triangles); } else console.warn('the underside of the car stays rough:', String(belly.reason)); if (hurt.status === 'rejected') throw hurt.reason; C.hurt = h; if (this.rival) { this.rival.car.hurt = h.twin(this.rival.car); this.wear(); }
+    if (belly.status === 'fulfilled') { h.addBelly(); C.bottom(h.triangles); } else console.warn('the underside of the car stays rough:', String(belly.reason)); if (hurt.status === 'rejected') throw hurt.reason; C.hurt = h;
+    await this.applyGarageCar(getCarSpec());
+    if (this.rival) { this.rival.car.hurt = h.twin(this.rival.car); this.wear(); }
   }
-  /** Two cars, two liveries: who opens the room drives the car of the solo game. own: it is the own car that wears the second one. */
-  wear(own = this.swapped) { this.swapped = own; if (this.rival) for (const [c, on] of [[this.car, own], [this.rival.car, !own]] as const) { for (const [n, P] of this.car.second) if (on) c.paint.set(n, P); else c.paint.delete(n); c.hurt?.paint(); } }
+  /** Two cars, two liveries: own car wears the active 6-car garage livery, rival/AI always wears #88 Silver-Flame. */
+  wear(own = this.swapped) {
+    this.swapped = own;
+    const spec = getCarSpec();
+    void this.car.setLivery(spec.id, spec.livery);
+    if (this.rival) {
+      for (const [n, P] of this.car.second) this.rival.car.paint.set(n, P);
+      this.rival.car.hurt?.paint();
+      void this.rival.car.setLivery(RIVAL_SPEC.id, RIVAL_LIVERY);
+    }
+  }
+  /** Live repaint of the player's car in the garage menu. */
+  async applyGarageCar(spec: GarageCarSpec = getCarSpec()): Promise<void> {
+    await this.car.setLivery(spec.id, spec.livery);
+  }
   private swapped = false;
   /** Light from outside: cube around the car, its 24 lobes, the cabin in its present light. */
   setLight(cube: GPUTexture, lobes: GPUBuffer, pano: GPUTexture, his?: GPUBuffer | null) { this.cube = cube; this.cubeView = cube.createView({ dimension: 'cube' }); this.lobes = lobes; this.pano = pano; this.stale = true; if (his) this.rival?.setLight(this.cubeView, his, pano); }
