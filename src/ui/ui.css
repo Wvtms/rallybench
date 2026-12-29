@@ -168,7 +168,8 @@
 .page > :is(.list, .hints), .room .rest { transition: opacity .12s; }
 .going > :is(.list, .hints), .going .rest { opacity: 0; }
 .going > .list, .going > .list * { pointer-events: none; }
-.ui .item { position: relative; display: flex; justify-content: space-between; align-items: center; width: 100%; height: var(--row); padding: 0 .56rem 0 .26rem; font-size: .37rem; font-weight: 700; transition: color .07s; }
+.ui .item { position: relative; display: flex; justify-content: space-between; align-items: center; gap: .16rem; width: 100%; height: var(--row); padding: 0 .56rem 0 .26rem; font-size: .37rem; font-weight: 700; transition: color .07s; }
+.ui .item > span { white-space: nowrap; flex-shrink: 0; }
 .item small { min-width: 0; margin-left: .2rem; overflow: hidden; font-size: .26rem; white-space: nowrap; text-overflow: ellipsis; color: var(--dim); }
 .ui .item.sel, .item.sel small { color: var(--ink); }
 .cursor { position: absolute; left: 0; top: 0; transition: transform .1s cubic-bezier(.2, .8, .3, 1); }
@@ -877,6 +878,18 @@
   background: var(--sign);
   box-shadow: 0 .02rem .08rem rgba(247, 183, 29, .38);
 }
+.ui .mode-tab.alpine {
+  color: #8be9fd;
+  background: rgba(16, 46, 58, .66);
+  border: var(--hair) solid rgba(103, 232, 249, .45);
+}
+.ui .mode-tab.alpine:hover,
+.ui .mode-tab.alpine:focus-visible {
+  color: var(--ink);
+  background: linear-gradient(135deg, #7ef2ff, #38bdf8);
+  border-color: transparent;
+  box-shadow: 0 .02rem .1rem rgba(56, 189, 248, .42);
+}
 .menu-head .mode-desc {
   margin-top: .11rem !important;
   font-size: .21rem;
@@ -909,12 +922,14 @@
 .menu-head .touch { margin-top: .08rem !important; font-size: .19rem; }
 .side.menu .ui .item, .ui .side.menu .item { font-size: .31rem; padding-right: .42rem; }
 .side.menu .item small { font-size: .22rem; }
+.ui .side.menu .item[data-id="alpine"]:not(.sel) > span { color: #8be9fd; }
+.ui .side.menu .item[data-id="alpine"]:not(.sel) small { color: rgba(139, 233, 253, .85); }
 .short .side.menu > header.menu-head { margin-bottom: .14rem; }
 .short .brand-title { font-size: .68rem !important; }
 .short .side.menu .list { zoom: .9; }
 .narrow .side.menu > header.menu-head { max-width: 6.8rem; margin-bottom: .16rem; }
 .narrow .mode-tabs { display: flex; width: 100%; }
-.narrow .ui .mode-tab { flex: 1; text-align: center; padding: .1rem .08rem; font-size: .22rem; }
+.narrow .ui .mode-tab { flex: 1; text-align: center; padding: .1rem .06rem; font-size: .2rem; }
 .narrow .side.menu .list { zoom: .92; }
 
 /* ==========================================================================

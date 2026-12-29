@@ -215,7 +215,7 @@ export class UI {
     };
     syncCarBanner();
 
-    // 1-click 3-Mode Pill Tabs in Header
+    // 1-click Mode Pill Tabs in Header (拉力 / 街机 / 直达阿尔卑斯 24 公里极速公路)
     const modeTabs = h('div', 'mode-tabs');
     for (const mId of MODE_ORDER) {
       const ms = GAME_MODES[mId];
@@ -230,6 +230,12 @@ export class UI {
       });
       modeTabs.append(btn);
     }
+    const alpineTab = h('button', 'mode-tab alpine', '🏔️ 极速公路 · 24公里');
+    alpineTab.type = 'button';
+    alpineTab.title = '一键进入阿尔卑斯 24 公里高清公路竞速与计时赛';
+    alpineTab.addEventListener('mousedown', e => e.preventDefault());
+    alpineTab.addEventListener('click', () => { location.href = './f1/'; });
+    modeTabs.append(alpineTab);
 
     const startLabel = mode === 'arcade'
       ? '开始街机挑战'
@@ -301,8 +307,8 @@ export class UI {
 
     const alpineCircuitItem: Item = {
       id: 'alpine',
-      label: '🏔️ 阿尔卑斯 24 公里极速公路',
-      note: '高清 3D · 公路竞速 / 计时赛 · 3 台超跑',
+      label: '🏔️ 极速公路',
+      note: '24 公里 · 公路竞速 / 计时赛 ▶',
       run: () => { location.href = './f1/'; },
     };
 
@@ -319,7 +325,7 @@ export class UI {
       { id: 'driver', label: '车手登记', note: ' ', run: () => this.open(this.entryPage(!this.test && !this.driver.entered)) },
       { id: 'settings', label: '画面与设置', run: () => this.open(this.settingsPage()) },
       { id: 'controls', label: '操作说明', run: () => this.open(this.controls()) },
-    ], 590, 56);
+    ], 620, 56);
 
     const about = h('button', 'tocredits', '关于游戏');
     about.type = 'button';
