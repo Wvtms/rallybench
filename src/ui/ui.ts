@@ -305,8 +305,8 @@ export class UI {
     const f1CircuitItem: Item[] = mode === 'f1'
       ? [{
           id: 'f1circuit',
-          label: '🏎️ 进入真 3D F1 赛道',
-          note: 'APEX FORMULA · 6 条 GP 赛道 · 19 AI',
+          label: '🏔️ 进入阿尔卑斯 24km 竞速',
+          note: 'STRADA · 公路竞速 & 计时赛 · 3 台超跑',
           run: () => { location.href = './f1/'; },
         }]
       : [];
