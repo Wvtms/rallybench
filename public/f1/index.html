@@ -2,12 +2,23 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>APEX FORMULA — 3D F1 方程式赛道</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <title>APEX FORMULA — 3D F1 方程式赛道（手机触控版）</title>
     <style>
-      html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+      html, body {
+        margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+        background: #000;
+        touch-action: manipulation;
+        overscroll-behavior: none;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
+      }
       #app { position: fixed; inset: 0; }
-      #game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+      #game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
       #ui-root { position: absolute; inset: 0; pointer-events: none; }
       #ui-root > * { pointer-events: auto; }
       #back-to-rally {
@@ -26,13 +37,13 @@
         backdrop-filter: blur(8px);
         transition: background 0.15s, border-color 0.15s, color 0.15s;
       }
-      #back-to-rally:hover {
+      #back-to-rally:hover, #back-to-rally:active {
         background: rgba(247, 183, 29, 0.92);
         border-color: #f7b71d;
         color: #131615;
       }
     </style>
-    <script type="module" crossorigin src="./assets/index-CMCaYiTG.js"></script>
+    <script type="module" crossorigin src="./assets/index-szS6Qdo1.js"></script>
   </head>
   <body>
     <a id="back-to-rally" href="../">← 返回 APEX RALLY</a>
@@ -40,5 +51,10 @@
       <canvas id="game-canvas"></canvas>
       <div id="ui-root"></div>
     </div>
+    <script>
+      // Prevent iOS Safari pinch-zoom and double-tap zoom during gameplay
+      document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
+      document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
+    </script>
   </body>
 </html>
