@@ -231,15 +231,12 @@ export class UI {
       modeTabs.append(btn);
     }
 
-    const startLabel = mode === 'f1'
-      ? '开始 F1 排位赛'
-      : mode === 'arcade'
-        ? '开始街机挑战'
-        : ai ? '开始 1v1 同屏对决' : '开始拉力计时赛';
+    const startLabel = mode === 'arcade'
+      ? '开始街机挑战'
+      : ai ? '开始 1 对 1 对决' : '开始拉力计时赛';
     const startNote = () => {
-      const km = `${stageLengthKm()} km`;
-      if (mode === 'f1') return `${km} · 紫绿黄三段 / DRS / ERS`;
-      if (mode === 'arcade') return `28s 检查点续命 · 漂移连击`;
+      const km = `${stageLengthKm()} 公里`;
+      if (mode === 'arcade') return `28 秒检查点续命 · 漂移连击`;
       if (ai) return `${km} · 对决 #88 (${AI_TIERS[ai.tier].label})`;
       return `${km} · 中文领航员路书`;
     };
@@ -272,17 +269,17 @@ export class UI {
       ? [
           {
             id: 'aitier',
-            label: 'AI 对手难度',
+            label: '对手难度',
             note: tierNote(),
             run: () => { ai.cycle(1); list.note(list.items.findIndex(q => q.id === 'aitier'), tierNote()); list.note(0, startNote()); },
             turn: d => { ai.cycle(d > 0 ? 1 : -1); list.note(list.items.findIndex(q => q.id === 'aitier'), tierNote()); list.note(0, startNote()); },
           },
-          { id: 'vsai', label: '1v1 同屏对决', note: '已开启 · 点击切回单人', run: () => ai.leave() },
+          { id: 'vsai', label: '1 对 1 同屏对决', note: '已开启 · 点击切回单人', run: () => ai.leave() },
         ]
-      : (this.on.vsAi ? [{ id: 'vsai', label: '1v1 AI 对决', note: '同屏竞速 #88 银焰对手', run: () => this.on.vsAi!() }] : []);
+      : (this.on.vsAi ? [{ id: 'vsai', label: '1 对 1 智能对决', note: '同屏竞速 #88 银焰对手', run: () => this.on.vsAi!() }] : []);
 
     const weatherNote = () => { const w = getWeatherPreset(); return `◀ ${w.icon} ${w.label} ▶`; };
-    const lengthNote = () => { const l = getStageLaps(); return `◀ ${l} 圈 · ${stageLengthKm(l)} km · 8.8m 宽道 ▶`; };
+    const lengthNote = () => { const l = getStageLaps(); return `◀ ${l} 圈 · ${stageLengthKm(l)} 公里 · 8.8 米宽道 ▶`; };
     const weatherItem: Item = {
       id: 'weather',
       label: '动态天气',
@@ -302,18 +299,16 @@ export class UI {
       ? (getArcadeBestScore() > 0 ? `${getArcadeBestScore().toLocaleString('zh-CN')} 分` : '')
       : (s.best ? clock(s.best, 2, true) : '');
 
-    const f1CircuitItem: Item[] = mode === 'f1'
-      ? [{
-          id: 'f1circuit',
-          label: '🏔️ 进入阿尔卑斯 24km 竞速',
-          note: 'STRADA · 公路竞速 & 计时赛 · 3 台超跑',
-          run: () => { location.href = './f1/'; },
-        }]
-      : [];
+    const alpineCircuitItem: Item = {
+      id: 'alpine',
+      label: '🏔️ 阿尔卑斯 24 公里极速公路',
+      note: '高清 3D · 公路竞速 / 计时赛 · 3 台超跑',
+      run: () => { location.href = './f1/'; },
+    };
 
     const list: List = new List([
       startItem,
-      ...f1CircuitItem,
+      alpineCircuitItem,
       modeItem,
       garageItem,
       ...aiItems,
@@ -668,7 +663,7 @@ export class UI {
     };
     const list = new List(items(), 500, 70);
     const sub = s.mode === 'arcade' && s.arcade
-      ? `${modeLabel} · 倒计时 ${s.arcade.timeLeft.toFixed(1)}s · 总分 ${s.arcade.score.toLocaleString('zh-CN')}`
+      ? `${modeLabel} · 倒计时 ${s.arcade.timeLeft.toFixed(1)} 秒 · 总分 ${s.arcade.score.toLocaleString('zh-CN')}`
       : `${modeLabel} · 已用时 ${clock(s.time, 1, true)} · 剩余 ${distance(s.toGo, this.s.units)}`;
     const page = this.side('pause', h('header', '', h('h1', '', '比赛已暂停'), h('p', '', sub), people.el), list, () => this.on.resume(), [this.gpu ? slowGpuNote(this.gpu) : null]);
     page.live = () => { people.live(); list.set(items()); };

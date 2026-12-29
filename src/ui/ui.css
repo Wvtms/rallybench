@@ -13,7 +13,7 @@
   --tape: repeating-linear-gradient(118deg, var(--red) 0 .34rem, #ebe8e0 .34rem .68rem);
   position: fixed; inset: 0; z-index: 10; overflow: hidden; contain: strict; pointer-events: none;
   user-select: none; -webkit-user-select: none; cursor: default; color: var(--bone);
-  font: 500 .26rem/1.3 Trollvei, 'DIN Alternate', Bahnschrift, 'Roboto Condensed', 'PingFang SC', 'HarmonyOS Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+  font: 500 .26rem/1.3 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'HarmonyOS Sans SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: none; -webkit-tap-highlight-color: transparent;
 }
 .ui *, .ui *::before, .ui *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -38,7 +38,7 @@
 .keys, .pads { display: inline-flex; gap: .05rem; align-items: center; }
 .keys .or { padding: 0 .08rem; font-size: .18rem; color: var(--dim); }
 .pads i { white-space: nowrap; }
-.ui kbd, .pads i { min-width: .34rem; height: .34rem; padding: 0 .09rem; display: inline-flex; align-items: center; justify-content: center; font: 500 .18rem/1 Trollvei, 'PingFang SC', 'Microsoft YaHei', sans-serif; color: var(--bone); border: var(--hair) solid var(--dim); border-radius: .05rem; }
+.ui kbd, .pads i { min-width: .34rem; height: .34rem; padding: 0 .09rem; display: inline-flex; align-items: center; justify-content: center; font: 500 .18rem/1 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif; color: var(--bone); border: var(--hair) solid var(--dim); border-radius: .05rem; }
 .ui kbd { border-bottom-width: max(2px, .035rem); }
 .ui kbd svg { width: .2rem; height: .2rem; fill: none; stroke: currentColor; stroke-width: 1.7; }
 .pads i { border-radius: .1rem; }
@@ -917,116 +917,8 @@
 .narrow .ui .mode-tab { flex: 1; text-align: center; padding: .1rem .08rem; font-size: .22rem; }
 .narrow .side.menu .list { zoom: .92; }
 
-/* F1 Settlement Card Sector Badges */
-.sec-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: .03rem .12rem;
-  border-radius: .05rem;
-  font-size: .21rem;
-  font-weight: 700;
-  line-height: 1.3;
-  white-space: nowrap;
-}
-.sec-pill.purple { background: #7b1fa2; color: #fff; }
-.sec-pill.green { background: #17833e; color: #fff; }
-.sec-pill.yellow { background: #d99b00; color: #131615; }
-
 /* ==========================================================================
-   🏎️ F1 MODE HUD (S1 / S2 / S3 Purple-Green-Yellow + Auto DRS + G-Force + ERS)
-   ========================================================================== */
-.f1-hud {
-  left: 50%;
-  top: .28rem;
-  transform: translateX(-50%);
-  display: none;
-  flex-direction: column;
-  gap: .08rem;
-  width: min(6.6rem, calc(100vw - 6.6rem));
-  min-width: 5.1rem;
-  padding: .1rem .14rem;
-  border-radius: .09rem;
-  background: rgba(10, 14, 20, .78);
-  border: var(--hair) solid rgba(255, 255, 255, .16);
-  box-shadow: 0 .06rem .24rem rgba(0, 0, 0, .5);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  text-shadow: none;
-  pointer-events: auto;
-}
-.f1-hud.on { display: flex; }
-.f1-sectors { display: grid; grid-template-columns: repeat(3, 1fr); gap: .08rem; }
-.f1-sec {
-  padding: .06rem .1rem;
-  border-radius: .06rem;
-  background: rgba(255, 255, 255, .05);
-  border-left: .045rem solid rgba(239, 234, 221, .28);
-  display: flex;
-  flex-direction: column;
-  gap: .02rem;
-}
-.f1-sec.active { border-left-color: #ffffff; background: rgba(255, 255, 255, .11); }
-.f1-sec[data-color=purple] { border-left-color: #b833ff; background: rgba(184, 51, 255, .18); }
-.f1-sec[data-color=green] { border-left-color: #2ee66b; background: rgba(46, 230, 107, .16); }
-.f1-sec[data-color=yellow] { border-left-color: #f7c325; background: rgba(247, 195, 37, .15); }
-.f1-sec-top { display: flex; justify-content: space-between; align-items: center; font-size: .18rem; line-height: 1.15; }
-.f1-sec-top b { font-size: .21rem; color: #fff; }
-.f1-sec-badge { font-size: .155rem; font-weight: 700; padding: .015rem .06rem; border-radius: .035rem; background: rgba(255, 255, 255, .1); color: var(--dim); }
-.f1-sec[data-color=purple] .f1-sec-badge { background: #a824f2; color: #fff; }
-.f1-sec[data-color=green] .f1-sec-badge { background: #1cb853; color: #06140b; }
-.f1-sec[data-color=yellow] .f1-sec-badge { background: #f2be1d; color: #151308; }
-.f1-sec-val { display: flex; justify-content: space-between; align-items: baseline; font-variant-numeric: tabular-nums; }
-.f1-sec-time { font-size: .24rem; color: #fff; }
-.f1-sec-delta { font-size: .17rem; color: var(--dim); }
-.f1-sec[data-color=purple] .f1-sec-delta { color: #e29eff; }
-.f1-sec[data-color=green] .f1-sec-delta { color: #69f598; }
-.f1-sec[data-color=yellow] .f1-sec-delta { color: #ffd95e; }
-
-.f1-bar { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: .1rem; }
-.f1-drs {
-  padding: .055rem .13rem;
-  border-radius: .055rem;
-  font-size: .2rem;
-  font-weight: 700;
-  letter-spacing: .02em;
-  background: rgba(255, 255, 255, .08);
-  color: rgba(239, 234, 221, .6);
-  border: var(--hair) solid rgba(255, 255, 255, .15);
-  white-space: nowrap;
-}
-.f1-drs[data-state=ready] { background: rgba(247, 183, 29, .2); color: #ffd24d; border-color: rgba(247, 183, 29, .55); }
-.f1-drs[data-state=open] { background: rgba(34, 224, 102, .26); color: #5dff98; border-color: #2ee66b; box-shadow: 0 0 .14rem rgba(46, 230, 107, .38); }
-.f1-g {
-  padding: .055rem .11rem;
-  border-radius: .055rem;
-  background: rgba(255, 255, 255, .06);
-  font-size: .19rem;
-  color: #dbe7ff;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.f1-ers {
-  display: flex;
-  flex-direction: column;
-  gap: .035rem;
-  padding: .04rem .1rem .055rem;
-  border-radius: .055rem;
-  background: rgba(0, 210, 255, .09);
-  border: var(--hair) solid rgba(0, 215, 255, .3);
-  cursor: pointer;
-}
-.f1-ers[data-state=deploy] { background: rgba(0, 235, 180, .2); border-color: #2ef5c8; box-shadow: 0 0 .14rem rgba(46, 245, 200, .35); }
-.f1-ers[data-state=harvest] { background: rgba(255, 196, 36, .16); border-color: rgba(255, 205, 56, .55); }
-.f1-ers-head { display: flex; align-items: baseline; gap: .08rem; font-size: .17rem; line-height: 1.1; }
-.f1-ers-head b { color: #57e8ff; font-size: .185rem; }
-.f1-ers-pct { color: #fff; font-variant-numeric: tabular-nums; }
-.f1-ers-state { margin-left: auto; font-size: .155rem; color: rgba(239, 234, 221, .8); white-space: nowrap; }
-.f1-ers-track { height: .06rem; border-radius: .03rem; background: rgba(255, 255, 255, .14); overflow: hidden; }
-.f1-ers-track i { display: block; width: 100%; height: 100%; transform-origin: 0 50%; background: linear-gradient(90deg, #00c6ff, #2ef5a0); }
-.f1-ers[data-state=harvest] .f1-ers-track i { background: linear-gradient(90deg, #f7b71d, #ffe46b); }
-
-/* ==========================================================================
-   🔥 ARCADE MODE COMPACT TOP HUD (Countdown + 350m CP + Score/Medal + Drift + N2O)
+   🔥 ARCADE MODE COMPACT TOP HUD (Countdown + 350m CP + Score/Medal + Drift + Nitro)
    ========================================================================== */
 .hud[data-mode=arcade] .stage { display: none; }
 .arcade-hud {

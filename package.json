@@ -2,7 +2,7 @@
   "name": "apex-rally",
   "version": "2.0.0",
   "private": true,
-  "description": "APEX RALLY 极速版 — WebGPU 3D 竞速赛车（拉力 / F1 / 街机）",
+  "description": "巅峰拉力 · 极速版 — 浏览器原生 3D 竞速赛车（拉力 / 街机 / 阿尔卑斯公路）",
   "license": "MIT",
   "engines": {
     "node": ">=22.18"

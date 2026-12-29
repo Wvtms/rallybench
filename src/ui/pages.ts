@@ -64,30 +64,30 @@ export function loadPage(mate: LoadMate | null = null): LoadPage {
 export type Keys = [group: string, rows: [what: string, keys: string, pad: string][]];
 const CONTROLS: Keys[] = [
   ['驾驶操控', [
-    ['油门加速', '↑ / W', 'RT'],
-    ['刹车 / 倒车（F1 动能回收）', '↓ / S', 'LT'],
+    ['油门加速', '↑ / W', '右扳机'],
+    ['刹车 / 倒车', '↓ / S', '左扳机'],
     ['左右转向', '← → / A D', '左摇杆'],
-    ['手刹拉烟漂移', 'Space', 'A'],
-    ['释放 ERS / N2O 氮气加速', 'N / 右Shift', 'L3'],
-    ['手动升挡 / 降挡', 'E Q / Shift Z', 'RB LB'],
-    ['重置回赛道（+5 秒）', 'R', 'Y'],
+    ['手刹拉烟漂移', '空格', '确认键'],
+    ['释放街机氮气加速', 'N / 右Shift', '左摇杆下压'],
+    ['手动升挡 / 降挡', 'E Q / Shift Z', '右肩键 左肩键'],
+    ['重置回赛道（+5 秒）', 'R', '上键'],
   ]],
   ['视角与界面', [
-    ['切换驾驶视角', 'C', 'X'],
-    ['观察后方', 'V', 'B'],
+    ['切换驾驶视角', 'C', '左键'],
+    ['观察后方', 'V', '右键'],
     ['自由环顾 / 缩放', '鼠标拖拽 / 滚轮', '右摇杆'],
-    ['显示 / 隐藏 HUD 仪表', 'H', ''],
+    ['显示 / 隐藏仪表盘', 'H', ''],
     ['切换全屏模式', 'F', ''],
   ]],
   ['赛段流程', [
-    ['暂停游戏', 'Esc / P', '菜单'],
-    ['快速重新发车', 'Enter', '视图'],
+    ['暂停游戏', '返回 / P', '菜单'],
+    ['快速重新发车', '回车', '视图'],
   ]],
 ];
 
 export function controlsPage(race = false, more: Keys[1] = []): HTMLElement {
   const body = h('div', more.length ? 'body dense' : 'body', h('header', '', h('h2', '', '操作说明'), h('span', 'th', '键盘 / 鼠标'), h('span', 'th', '手柄')));
-  const groups: Keys[] = race ? [...CONTROLS.slice(0, 2), ['联机对战', [['打开菜单（比赛不暂停）', 'Esc / P', '菜单'], ...more]]] : CONTROLS;
+  const groups: Keys[] = race ? [...CONTROLS.slice(0, 2), ['联机对战', [['打开菜单（比赛不暂停）', '返回 / P', '菜单'], ...more]]] : CONTROLS;
   for (const [g, rows] of groups) {
     const f = h('div', 'group', h('h3', '', g));
     for (const [a, k, b] of rows) f.append(h('span', 'name', a), keys(k), b ? pads(b) : h('span'));
@@ -96,18 +96,18 @@ export function controlsPage(race = false, more: Keys[1] = []): HTMLElement {
   return body;
 }
 
-// ------------------------------------------------------------------ about (MIT acknowledgement only)
+// ------------------------------------------------------------------ about (de-authored license acknowledgement)
 const ABOUT_ITEMS: [string, string][] = [
-  ['游戏版本', 'APEX RALLY 极速版 — 浏览器原生 WebGPU 实时光影渲染与 480Hz 拟真物理竞速。'],
-  ['三大模式', '🏁 拉力模式（中文领航员路书 / 1v1 AI 对决）、🏎️ F1 模式（S1/S2/S3 紫绿黄排位 / 自动 DRS / 刹车回收 ERS）、🔥 街机模式（28s 检查点生死续命 / 1x–5x 漂移连击 / N2O 氮气）。'],
-  ['实时车库', '6 台原创涂装与差异化 480Hz 调校赛车（#33 F1-V10、#01 蓝金 WRC、#22 烈焰 Group B、#77 暗夜漂移后驱、#07 极地爬山赛、#99 翡翠霓虹 GT-R）。'],
-  ['开源致谢', '拉力主引擎与阿尔卑斯竞速模块（STRADA · Passo Sera © Leonxlnx）均基于 MIT 开源许可证重构与整合，完整授权文件分别保留在根目录 LICENSE 与 public/f1/LICENSE。'],
+  ['游戏简介', '巅峰拉力 · 极速版 — 浏览器原生次世代实时光影渲染与 480Hz 拟真物理竞速。'],
+  ['核心模式', '🏁 拉力模式（中文领航员路书 / 1 对 1 对决）、🔥 街机模式（28 秒检查点续命 / 漂移连击 / 氮气加速）、🏔️ 阿尔卑斯 24 公里极速公路（公路竞速 / 计时赛）。'],
+  ['实时车库', '5 台原创涂装与差异化 480Hz 调校赛车（#01 蓝金拉力战车、#22 烈焰红黑经典、#77 暗夜漂移后驱、#07 极地白蓝爬山赛、#99 翡翠霓虹性能车）。'],
+  ['开源许可', '本作品基于开源渲染与物理引擎二次开发，完整开源许可证保留在项目根目录与子目录 LICENSE 文件中。'],
 ];
 
 export function creditsPage(): HTMLElement {
   const l = h('dl');
   for (const [who, what] of ABOUT_ITEMS) l.append(h('dt', '', who), h('dd', '', what));
-  return h('div', 'body', h('header', '', h('h2', '', '关于 APEX RALLY 极速版')), l);
+  return h('div', 'body', h('header', '', h('h2', '', '关于巅峰拉力 · 极速版')), l);
 }
 
 // ------------------------------------------------------------------ paper: finish settlement card
@@ -127,12 +127,11 @@ export function card(s: HudState, map: StageMap | null, units: Units, driver = '
   const way = (map ? map.finish - map.start : 1490) * laps;
   const whole = !r.arcadeTimedOut && r.splits.length >= (map?.splits.length ?? 3);
   const best = r.best ? r.time : r.previousBest;
+  const unitText = units === 'mph' ? '英里/时' : '公里/时';
 
-  const colHeaders = mode === 'f1'
-    ? ['排位赛段', '分段用时', '排位标色']
-    : mode === 'arcade'
-      ? ['街机考核项', '达成成绩', '积分结算']
-      : ['赛段计时点', '阶段用时', '对比最佳'];
+  const colHeaders = mode === 'arcade'
+    ? ['街机考核项', '达成成绩', '积分结算']
+    : ['赛段计时点', '阶段用时', '对比最佳'];
 
   const rows = h('div', 'rows', h('span', 'th', colHeaders[0]), h('span', 'th', colHeaders[1]), h('span', 'th', colHeaders[2]));
   let n = 0;
@@ -145,15 +144,7 @@ export function card(s: HudState, map: StageMap | null, units: Units, driver = '
     n++;
   };
 
-  if (mode === 'f1' && r.f1Sectors) {
-    for (const sec of r.f1Sectors) {
-      const badgeLabel = sec.color === 'purple' ? '紫标最快' : sec.color === 'green' ? '个人绿标' : '黄标分段';
-      const badgeNode = h('span', `sec-pill ${sec.color}`, badgeLabel, sec.delta !== null ? ` ${delta(sec.delta, 2)}` : '');
-      row('', `S${sec.index} 排位段`, `第 ${sec.index} 计时区`, figures(sec.time !== null ? clock(sec.time, 2, true) : '0:00.00', n), badgeNode);
-    }
-    if (r.penalties) row('red', '罚时', '', [inked(h('b', '', `+${r.penalties.toFixed(0)} 秒`), n)], h('small', '', '已计入总分'));
-    row('total', '排位总用时', distance(way, units), figures(clock(r.time, 2, true), n), r.previousBest !== null ? delta(r.time - r.previousBest) : '');
-  } else if (mode === 'arcade') {
+  if (mode === 'arcade') {
     const cpCount = r.arcadeCheckpoints ?? 0;
     const driftPts = r.arcadeDriftScore ?? 0;
     const totalScore = r.arcadeScore ?? 0;
@@ -179,11 +170,9 @@ export function card(s: HudState, map: StageMap | null, units: Units, driver = '
   stamp?.style.setProperty('--n', String(n + 1));
 
   const place = ranked && mode !== 'arcade' ? [foot('全球排名', ''), foot('距第一名', ''), foot('距前一名', '')] : [];
-  const cardHeading = mode === 'f1'
-    ? 'F1 排位成绩单'
-    : mode === 'arcade'
-      ? (r.arcadeTimedOut ? '街机挑战 · 时间耗尽' : '街机挑战成绩单')
-      : '完赛计时卡';
+  const cardHeading = mode === 'arcade'
+    ? (r.arcadeTimedOut ? '街机挑战 · 时间耗尽' : '街机挑战成绩单')
+    : '完赛计时卡';
   const subLine = driver
     ? h('span', 'who', '车手', inked(h('bdi', '', driver), 3), h('small', '', ` · ${carTitle}`))
     : `${GAME_MODES[mode].label} · ${carTitle}`;
@@ -193,8 +182,8 @@ export function card(s: HudState, map: StageMap | null, units: Units, driver = '
     head(cardHeading, subLine, h('span', 'box', carBadge)),
     rows,
     h('div', 'foot',
-      foot('最高车速', `${speed(r.topSpeed, units)} ${units}`),
-      foot('平均车速', whole ? `${speed(way / Math.max(1, r.time - r.penalties), units)} ${units}` : '–'),
+      foot('最高车速', `${speed(r.topSpeed, units)} ${unitText}`),
+      foot('平均车速', whole ? `${speed(way / Math.max(1, r.time - r.penalties), units)} ${unitText}` : '–'),
       mode === 'arcade'
         ? foot('街机最高纪录', `${getArcadeBestScore().toLocaleString('zh-CN')} 分`)
         : foot('历史最佳', best === null ? '–' : clock(best, 2, true)),
@@ -229,7 +218,7 @@ export function card(s: HudState, map: StageMap | null, units: Units, driver = '
 // ------------------------------------------------------------------ slow integrated GPU switch prompt
 export function slowGpuNote(name: string): HTMLElement {
   const way = h('span', 'path');
-  for (const w of ['Windows 设置', '系统', '屏幕', '图形设置']) way.append(h('span', '', w));
+  for (const w of ['系统设置', '系统', '屏幕', '图形设置']) way.append(h('span', '', w));
   const gpuName = name.replace(/\s*\((TM|R|C)\)/gi, '').trim();
   return h('aside', 'gpu',
     p('', `当前浏览器正在使用集成显卡（${gpuName || '内置核显'}）。若设备配有独立显卡，可按以下步骤切换至满帧画质：`),
@@ -240,21 +229,21 @@ export function slowGpuNote(name: string): HTMLElement {
 
 // ------------------------------------------------------------------ WebGPU unsupported / fatal error page
 const HAVE = [
-  ['Chrome / Edge', 'Windows 与 macOS 需 113 及以上版本'],
-  ['Safari', 'macOS / iOS / iPadOS 26 及以上版本'],
-  ['Android Chrome', 'Android 12+ 且 Chrome 121 及以上版本'],
-  ['Firefox', 'Windows 需 141+，Apple 芯片 Mac 需 147+'],
+  ['Chrome / Edge', '桌面系统需 113 及以上版本'],
+  ['Safari', '苹果桌面及平板/手机需 26 及以上版本'],
+  ['安卓 Chrome', '系统 12+ 且浏览器 121 及以上版本'],
+  ['Firefox', '桌面需 141+，苹果芯片需 147+'],
 ];
 const MOBILE_HAVE = [
-  ['iPhone / iPad', '请升级至 iOS / iPadOS 26+ 并使用系统 Safari 打开'],
-  ['Android 手机', 'Android 12+，推荐使用 Chrome 121+ 或 Edge 最新版'],
-  ['微信 / 应用内置浏览器', '请点击右上角选择「在默认浏览器中打开」'],
-  ['安卓 WebGPU 实验开关', 'Chrome 地址栏输入 chrome://flags/#enable-unsafe-webgpu 并设为 Enabled'],
+  ['苹果手机 / 平板', '请升级至系统 26+ 并使用自带浏览器打开'],
+  ['安卓手机', '系统 12+，推荐使用 Chrome 121+ 或 Edge 最新版'],
+  ['应用内置浏览器', '请点击右上角选择「在默认浏览器中打开」'],
+  ['安卓实验开关', '地址栏输入 chrome://flags/#enable-unsafe-webgpu 并开启'],
 ];
 const LINUX = [
   ['Intel 显卡', '第 11 代酷睿及以上，使用 Chrome 144+'],
-  ['NVIDIA 显卡', '驱动 535+，Wayland 环境下使用 Chrome 147+'],
-  ['Firefox', '需使用 Firefox Nightly 并启用 WebGPU'],
+  ['NVIDIA 显卡', '驱动 535+，使用 Chrome 147+'],
+  ['Firefox', '需使用测试版并开启网页图形加速'],
 ];
 const SWITCHES = ['chrome://flags/#enable-unsafe-webgpu', 'chrome://flags/#enable-vulkan'];
 const onLinux = () => /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
@@ -263,19 +252,19 @@ export function fatalPage(title: string, text: string[], reason = ''): HTMLEleme
   const again = h('button', 'again', '重新加载');
   again.type = 'button';
   again.addEventListener('click', () => location.reload());
-  const body = h('div', 'words', h('h1', '', title || '当前浏览器暂不支持 WebGPU 渲染'));
+  const body = h('div', 'words', h('h1', '', title || '当前浏览器暂不支持新一代图形接口'));
   if (title) {
     for (const t of text) { if (t) body.append(p('', t)); }
   } else {
     const linux = onLinux(), mob = isHandheld(), t = h('div', 'table');
     for (const [b, v] of mob ? MOBILE_HAVE : linux ? LINUX : HAVE) t.append(h('b', '', b), h('span', '', v));
-    body.append(p('', mob ? 'APEX RALLY 极速版基于原生 WebGPU 实时渲染，当前手机浏览器尚未启用或不支持 WebGPU：' : `APEX RALLY 极速版采用 WebGPU 次世代实时渲染。${linux ? 'Linux 平台支持情况如下：' : '支持 WebGPU 的浏览器版本要求：'}`), t);
+    body.append(p('', mob ? '巅峰拉力 · 极速版基于原生图形加速渲染，当前浏览器尚未启用相关接口：' : `巅峰拉力 · 极速版采用新一代实时渲染。${linux ? 'Linux 平台支持情况如下：' : '支持此接口的浏览器版本要求：'}`), t);
     if (linux) {
       const s = h('div', 'switches');
       for (const a of SWITCHES) s.append(h('code', '', a));
-      body.append(p('', '若使用其他显卡（含 AMD），请在 Chrome 中依次打开以下两个地址并设为 Enabled，随后重启浏览器：'), s);
+      body.append(p('', '若使用其他显卡，请在浏览器中依次打开以下地址并开启，随后重启浏览器：'), s);
     }
-    body.append(p('small', '若浏览器版本已满足要求，请在浏览器设置中开启「使用图形加速（硬件加速）」并更新显卡驱动。'));
+    body.append(p('small', '若浏览器版本已满足要求，请在设置中开启「硬件加速」并更新显卡驱动。'));
   }
   if (reason) body.append(p('small', reason));
   body.append(again);

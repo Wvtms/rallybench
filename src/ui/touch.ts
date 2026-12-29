@@ -79,7 +79,8 @@ export function vibrateTouch(strength: number) {
 export function mountTouchControls() {
   if (mounted || typeof document === 'undefined') return;
   const forceTouch = /[?&]touch=1(&|$)/.test(location.search);
-  if (!isHandheld() && !forceTouch) return;
+  const hasTouchInput = isHandheld() || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1 && matchMedia('(any-pointer: coarse)').matches);
+  if (!hasTouchInput && !forceTouch) return;
   mounted = true;
   touchFeed.active = true;
 
@@ -113,7 +114,7 @@ export function mountTouchControls() {
     .t84-mini {
       padding: 7px 10px; border-radius: 9px; border: 1px solid rgba(233, 228, 216, 0.28);
       background: rgba(11, 14, 13, 0.72); color: #efeadd;
-      font: 700 11px/1.15 system-ui, -apple-system, sans-serif;
+      font: 700 11px/1.15 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
       backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
       touch-action: manipulation;
     }
@@ -126,7 +127,7 @@ export function mountTouchControls() {
       display: flex; align-items: flex-end; gap: 10px; pointer-events: auto;
     }
     .t84-slider {
-      position: relative; width: clamp(168px, 34vw, 236px); height: clamp(68px, 14vw, 86px);
+      position: relative; width: clamp(168px, 34vw, 256px); height: clamp(68px, 14vw, 90px);
       border-radius: 18px; border: 1.5px solid rgba(233, 228, 216, 0.30);
       background: rgba(11, 14, 13, 0.50); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
       touch-action: none; display: flex; align-items: center; justify-content: center; overflow: hidden;
@@ -141,8 +142,8 @@ export function mountTouchControls() {
       background: rgba(235, 182, 46, 0.45);
     }
     .t84-slider-knob {
-      position: absolute; left: 50%; top: 50%; width: 42px; height: 42px;
-      margin: -21px 0 0 -21px; border-radius: 50%;
+      position: absolute; left: 50%; top: 50%; width: 44px; height: 44px;
+      margin: -22px 0 0 -22px; border-radius: 50%;
       background: rgba(235, 182, 46, 0.90); border: 2px solid #fff7dc;
       box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
       display: flex; align-items: center; justify-content: center;
@@ -150,14 +151,14 @@ export function mountTouchControls() {
       will-change: transform;
     }
     .t84-slider-lbl {
-      position: absolute; bottom: 5px; left: 0; right: 0; text-align: center;
-      font: 600 9.5px/1 system-ui, sans-serif; color: rgba(239, 234, 221, 0.65); letter-spacing: 0.04em;
+      position: absolute; bottom: 6px; left: 0; right: 0; text-align: center;
+      font: 600 10px/1 -apple-system, 'PingFang SC', sans-serif; color: rgba(239, 234, 221, 0.7); letter-spacing: 0.04em;
       pointer-events: none;
     }
     .t84-gyro-bar {
-      width: clamp(140px, 28vw, 190px); padding: 8px 12px; border-radius: 14px;
+      width: clamp(140px, 28vw, 200px); padding: 8px 12px; border-radius: 14px;
       border: 1.5px solid rgba(235, 182, 46, 0.45); background: rgba(11, 14, 13, 0.56);
-      color: #efeadd; font: 700 11px/1.2 system-ui, sans-serif;
+      color: #efeadd; font: 700 11px/1.2 -apple-system, 'PingFang SC', sans-serif;
       display: flex; flex-direction: column; gap: 6px; backdrop-filter: blur(6px);
     }
     .t84-gyro-meter { position: relative; height: 6px; border-radius: 3px; background: rgba(239,234,221,0.2); overflow: hidden; }
@@ -169,29 +170,33 @@ export function mountTouchControls() {
       display: flex; gap: 10px; align-items: flex-end; pointer-events: auto;
     }
     .t84-pad {
-      width: clamp(64px, 13vw, 84px); height: clamp(64px, 13vw, 84px);
+      width: clamp(64px, 12vw, 90px); height: clamp(64px, 12vw, 90px);
       border-radius: 16px; border: 1.5px solid rgba(233, 228, 216, 0.30);
       background: rgba(11, 14, 13, 0.52); color: #efeadd;
-      font: 700 19px/1 system-ui, -apple-system, sans-serif;
+      font: 700 18px/1 -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif;
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
       backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
       touch-action: none;
     }
-    .t84-pad span { font-size: 10px; font-weight: 600; opacity: 0.80; }
+    .t84-pad span { font-size: 10px; font-weight: 600; opacity: 0.85; }
     .t84-pad.on { background: rgba(235, 182, 46, 0.38); border-color: #ebb62e; transform: scale(0.95); }
-    .t84-pad.gas { height: clamp(82px, 17vw, 108px); background: rgba(22, 101, 52, 0.48); border-color: rgba(74, 222, 128, 0.50); }
+    .t84-pad.gas { height: clamp(82px, 15vw, 114px); background: rgba(22, 101, 52, 0.48); border-color: rgba(74, 222, 128, 0.50); }
     .t84-pad.gas.auto { border-color: #ebb62e; box-shadow: inset 0 0 0 1px rgba(235,182,46,0.55); }
     .t84-pad.brk { background: rgba(153, 27, 27, 0.48); border-color: rgba(248, 113, 113, 0.50); }
-    .t84-pad.hb { width: clamp(50px, 10.5vw, 64px); height: clamp(50px, 10.5vw, 64px); font-size: 13px; }
+    .t84-pad.hb { width: clamp(50px, 9.5vw, 68px); height: clamp(50px, 9.5vw, 68px); font-size: 13px; }
     .t84-pad.boost {
-      width: clamp(56px, 11.5vw, 72px); height: clamp(56px, 11.5vw, 72px); font-size: 13px;
-      background: rgba(12, 74, 110, 0.58); border-color: rgba(56, 189, 248, 0.65); color: #e0f2fe;
-    }
-    .t84-pad.boost.n2o {
+      width: clamp(56px, 10.5vw, 76px); height: clamp(56px, 10.5vw, 76px); font-size: 13px;
       background: rgba(154, 52, 18, 0.58); border-color: rgba(251, 146, 60, 0.72); color: #ffedd5;
     }
     .t84-pad.boost.on {
       background: rgba(235, 182, 46, 0.72); border-color: #fff7dc; color: #0b0e0d;
+    }
+    /* Tablet ergonomics (iPad Pro) */
+    @media (min-width: 900px) and (min-height: 600px) {
+      .t84-top { top: max(14px, env(safe-area-inset-top)); right: max(18px, env(safe-area-inset-right)); gap: 8px; }
+      .t84-mini { padding: 9px 14px; font-size: 13px; border-radius: 10px; }
+      .t84-left { bottom: max(28px, env(safe-area-inset-bottom)); left: max(28px, env(safe-area-inset-left)); gap: 14px; }
+      .t84-right { bottom: max(28px, env(safe-area-inset-bottom)); right: max(28px, env(safe-area-inset-right)); gap: 14px; }
     }
 
     /* Dismissible portrait orientation nudge */
@@ -200,13 +205,13 @@ export function mountTouchControls() {
       transform: translateX(-50%); z-index: 95;
       padding: 7px 14px; border-radius: 999px;
       background: rgba(11, 14, 13, 0.86); border: 1px solid rgba(235, 182, 46, 0.55);
-      color: #efeadd; font: 600 12px/1.2 system-ui, sans-serif;
+      color: #efeadd; font: 600 12px/1.2 -apple-system, 'PingFang SC', sans-serif;
       display: none; align-items: center; gap: 8px; white-space: nowrap;
       backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
     }
     #t84-orient button {
       border: 0; background: rgba(235, 182, 46, 0.22); color: #ebb62e;
-      border-radius: 999px; padding: 2px 8px; font: 700 11px/1.2 system-ui, sans-serif;
+      border-radius: 999px; padding: 2px 8px; font: 700 11px/1.2 -apple-system, 'PingFang SC', sans-serif;
     }
   `;
   document.head.appendChild(style);
@@ -244,7 +249,7 @@ export function mountTouchControls() {
       </div>
     </div>
     <div class="t84-right">
-      <div class="t84-pad boost" id="t84-boost" data-k="boost" style="display:none"><b id="t84-boost-lbl">⚡ ERS</b><span id="t84-boost-pct">68%</span></div>
+      <div class="t84-pad boost" id="t84-boost" data-k="boost" style="display:none"><b id="t84-boost-lbl">🔥 氮气</b><span id="t84-boost-pct">50%</span></div>
       <div class="t84-pad hb" data-k="hb">手刹<span>漂移</span></div>
       <div class="t84-pad brk" data-k="brake">刹车<span>倒车</span></div>
       <div class="t84-pad gas" data-k="gas">油门<span>加速</span></div>
@@ -500,24 +505,13 @@ export function syncTouchLap(lap?: number, totalLaps?: number) {
 export function syncTouchTelemetry(s: HudState) {
   syncTouchLap(s.lap, s.totalLaps);
   if (!boostPadEl || !boostLblEl || !boostPctEl) return;
-  if (s.mode === 'f1' && s.f1) {
-    const pct = Math.round(s.f1.ers * 100);
-    const key = `f1:${pct}:${s.f1.ersState}`;
-    if (key !== lastBoostKey) {
-      lastBoostKey = key;
-      boostPadEl.style.display = 'flex';
-      boostPadEl.classList.remove('n2o');
-      boostLblEl.textContent = '⚡ ERS';
-      boostPctEl.textContent = `${pct}%`;
-    }
-  } else if (s.mode === 'arcade' && s.arcade) {
+  if (s.mode === 'arcade' && s.arcade) {
     const pct = Math.round(s.arcade.nitro * 100);
     const key = `arc:${pct}:${s.arcade.nitroActive ? 1 : 0}`;
     if (key !== lastBoostKey) {
       lastBoostKey = key;
       boostPadEl.style.display = 'flex';
-      boostPadEl.classList.add('n2o');
-      boostLblEl.textContent = '🔥 N2O';
+      boostLblEl.textContent = '🔥 氮气';
       boostPctEl.textContent = `${pct}%`;
     }
   } else if (lastBoostKey !== 'off') {

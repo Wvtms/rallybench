@@ -52,9 +52,9 @@ export interface Params {
   race: string | null; /** no room yet, the page looks for an opponent */ any: boolean; /** the two in the room do not know each other */ random: boolean; /** the start number that the search has promised, 0 or 1 */ side: number; /** may the cars touch each other in a new room */ contact: Contact; /** ways between the two pages that a test wants to see */ way: string | null;
   /** offline 1v1 AI rival difficulty tier or custom pace multiplier (null = off) */
   ai: AiTier | number | null;
-  /** initial game mode override (?mode=rally|f1|arcade) */
+  /** initial game mode override (?mode=rally|arcade) */
   mode: GameModeId | null;
-  /** initial garage car override (?garage=f1|wrc|groupb|drift|hillclimb|gtr) */
+  /** initial garage car override (?garage=wrc|groupb|drift|hillclimb|gtr) */
   garage: CarId | null;
   /** another folder with the data of the car */
   car: string | null;

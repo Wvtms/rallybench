@@ -1,6 +1,6 @@
 /** Everything that lies on the picture during the drive. update() only moves things and switches classes; texts change only when values change. */
 import type { RaceView } from '../game/race';
-import type { ArcadeHud, F1TelemetryHud, GameModeId, HudState } from '../types';
+import type { ArcadeHud, GameModeId, HudState } from '../types';
 import { ledsOn } from './dash';
 import { Counter, Digits } from './digits';
 import { StartClock } from './clock';
@@ -17,29 +17,20 @@ const MAP = 250, WARN = 150;               // width of the map in 1/100 rem; a p
 
 /** The keys that a new driver has to know. */
 export const driveHints = () => [
-  hint('↑', '油门', 'RT'),
-  hint('↓', '刹车', 'LT'),
+  hint('↑', '油门', '右扳机'),
+  hint('↓', '刹车', '左扳机'),
   hint('← →', '转向', '摇杆'),
-  hint('Space', '手刹', 'A'),
-  hint('N', 'ERS/氮气', 'L3'),
-  hint('R', '重置回赛道', 'Y'),
+  hint('空格', '手刹', '确认键'),
+  hint('N', '氮气', '左摇杆下压'),
+  hint('R', '重置回赛道', '上键'),
 ];
-
-interface SectorDom {
-  el: HTMLElement;
-  time: Txt;
-  delta: Txt;
-  badge: Txt;
-  color: string;
-  active: boolean;
-}
 
 export class Hud {
   readonly el = h('div', 'hud');
   units: Units = 'km/h';
   /** the player holds a gamepad: the texts name its buttons */
   pad = false;
-  /** optional pointer hold callback for HUD ERS / N2O bar */
+  /** optional pointer hold callback for HUD nitro bar */
   onBoostHold: ((on: boolean) => void) | null = null;
   /** the opponent of an online race or 1v1 AI */
   race: RaceView | null = null; /** how he is called */ mate = ''; /** talking to him */ voice: VoiceDesk | null = null; /** a search for an opponent that goes on during the drive */ readonly quest = new Txt(); private line2: RaceLine | null = null; private dot: HTMLElement | null = null;
@@ -54,18 +45,6 @@ export class Hud {
   // alarm, start, replay
   private alarm = h('div', 'alarm'); private aOn = new Flag(this.alarm, 'on'); private aText = new Txt(); private aHelp = new Txt(); private offSince = -1; private backEnd = -1; private more = 0;
   private start = new StartClock(); private keys = h('div', 'startkeys'); private kOn = new Flag(this.keys, 'on'); private open = false; private replay = h('div', 'replay'); private rOn = new Flag(this.replay, 'on'); private rTime = new Txt(); private rRate = new Txt(); private touched = 0;
-
-  // F1 Mode HUD
-  private f1El = h('div', 'f1-hud');
-  private f1On = new Flag(this.f1El, 'on');
-  private f1Sectors: SectorDom[] = [];
-  private f1DrsEl = h('div', 'f1-drs');
-  private f1DrsTxt = new Txt();
-  private f1GTxt = new Txt();
-  private f1ErsEl = h('div', 'f1-ers');
-  private f1ErsFill = h('i');
-  private f1ErsPct = new Txt();
-  private f1ErsState = new Txt();
   private lastMode: GameModeId | '' = '';
 
   // Arcade Mode Compact Top HUD
@@ -101,15 +80,13 @@ export class Hud {
     this.note.append(this.arrow, txt('grade', this.nGrade), h('div', 'words', txt('text', this.nText), txt('next', this.nNext)), h('div', 'ahead', h('span', 'track', this.bar), txt('dist', this.nDist)));
     this.alarm.append(h('div', 'tape'), h('div', 'words', txt('big', this.aText), txt('small', this.aHelp)), h('div', 'tape')); this.map.append(this.car, txt('togo', this.togo));
     this.keys.append(...driveHints());
-    this.replay.append(h('b', '', '精彩回放'), txt('t', this.rTime), hint('← →', '快进 / 倒退', '摇杆'), hint('Space', '暂停', 'A'), hint('C', '切换视角', 'X'), hint('Esc', '成绩单', '菜单'), txt('rate', this.rRate));
+    this.replay.append(h('b', '', '精彩回放'), txt('t', this.rTime), hint('← →', '快进 / 倒退', '摇杆'), hint('空格', '暂停', '确认'), hint('C', '切换视角', '视角'), hint('返回', '成绩单', '菜单'), txt('rate', this.rRate));
 
-    this.buildF1Hud(txt);
     this.buildArcadeHud(txt);
 
     this.el.append(
       h('div', 'shade'),
       h('div', 'stage', h('div', 'now', this.time.el, pen), this.split, this.bestLine, txt('quest', this.quest)),
-      this.f1El,
       this.arcEl,
       this.note,
       this.map,
@@ -130,27 +107,6 @@ export class Hud {
     el.addEventListener('pointerleave', up);
   }
 
-  private buildF1Hud(txt: (cls: string, t: Txt) => HTMLElement) {
-    const sectorsRow = h('div', 'f1-sectors');
-    for (let i = 0; i < 3; i++) {
-      const time = new Txt(), d = new Txt(), badge = new Txt();
-      const el = h('div', 'f1-sec',
-        h('div', 'f1-sec-top', h('b', '', `S${i + 1}`), txt('f1-sec-badge', badge)),
-        h('div', 'f1-sec-val', txt('f1-sec-time', time), txt('f1-sec-delta', d)),
-      );
-      this.f1Sectors.push({ el, time, delta: d, badge, color: 'none', active: false });
-      sectorsRow.append(el);
-    }
-    this.f1DrsEl.append(txt('f1-drs-label', this.f1DrsTxt));
-    const gBox = h('div', 'f1-g', txt('f1-g-val', this.f1GTxt));
-    this.f1ErsEl.append(
-      h('div', 'f1-ers-head', h('b', '', '⚡ ERS'), txt('f1-ers-pct', this.f1ErsPct), txt('f1-ers-state', this.f1ErsState)),
-      h('div', 'f1-ers-track', this.f1ErsFill),
-    );
-    this.bindBoostHold(this.f1ErsEl);
-    this.f1El.append(sectorsRow, h('div', 'f1-bar', this.f1DrsEl, gBox, this.f1ErsEl));
-  }
-
   private buildArcadeHud(txt: (cls: string, t: Txt) => HTMLElement) {
     this.arcTimeBox.append(h('span', 'arc-lbl', '生死倒计时'), txt('arc-val', this.arcTimeTxt));
     const cpBox = h('div', 'arc-cell arc-cp',
@@ -167,7 +123,7 @@ export class Hud {
       h('div', 'arc-track settle', this.arcSettleFill),
     );
     this.arcN2oBox.append(
-      h('div', 'arc-n2o-row', h('b', '', '🔥 N2O'), txt('arc-n2o-pct', this.arcN2oTxt)),
+      h('div', 'arc-n2o-row', h('b', '', '🔥 氮气'), txt('arc-n2o-pct', this.arcN2oTxt)),
       h('div', 'arc-track n2o', this.arcN2oFill),
     );
     this.bindBoostHold(this.arcN2oBox);
@@ -213,7 +169,6 @@ export class Hud {
     }
     const drive = s.phase === 'drive', go = s.phase === 'countdown', end = s.phase === 'finish';
     if (s.phase === 'replay') {
-      this.f1On.set(false);
       this.arcOn.set(false);
       const on = performance.now() - this.touched < 5000;
       this.rOn.set(on);
@@ -247,23 +202,17 @@ export class Hud {
     }
     this.sOn.set(end || (drive && s.time < this.lineEnd));
 
-    // Mode-specific telemetry HUDs
+    // Mode-specific telemetry HUD
     const activeHud = drive || go || end;
-    if (mode === 'f1' && s.f1 && activeHud) {
-      this.f1On.set(true);
-      this.arcOn.set(false);
-      this.updateF1(s.f1);
-    } else if (mode === 'arcade' && s.arcade && activeHud) {
-      this.f1On.set(false);
+    if (mode === 'arcade' && s.arcade && activeHud) {
       this.arcOn.set(true);
       this.updateArcade(s.arcade);
     } else {
-      this.f1On.set(false);
       this.arcOn.set(false);
     }
 
     // speed, gear, revs
-    this.speed.set(speed(s.speed, this.units)); this.unit.set(this.units); this.gear.set(s.gear > 0 ? String(s.gear) : s.gear < 0 ? 'R' : 'N');
+    this.speed.set(speed(s.speed, this.units)); this.unit.set(this.units === 'mph' ? '英里/时' : '公里/时'); this.gear.set(s.gear > 0 ? String(s.gear) : s.gear < 0 ? '倒' : '空');
     const leds = ledsOn(s.rpm), lit = leds ? DARK + leds : Math.max(0, Math.min(DARK, Math.ceil((s.rpm - REV0) / (REV1 - REV0) * DARK)));
     while (this.lit < lit) this.segs[this.lit++].classList.add('on'); while (this.lit > lit) this.segs[--this.lit].classList.remove('on'); this.shift.set(leds > 8 && s.gear > 0 && s.gear < 6);
     this.corner(mode === 'rally' && drive && !this.open && !s.wrongWay ? s.note : null);
@@ -276,49 +225,16 @@ export class Hud {
     this.togo.set(s.totalLaps && s.totalLaps > 1 ? `第${s.lap ?? 1}/${s.totalLaps}圈 · 剩 ${distance(s.toGo, this.units)}` : `剩余 ${distance(s.toGo, this.units)}`);
     // alarm
     if (s.offRoad && drive) { if (this.offSince < 0) this.offSince = s.time; } else this.offSince = -1;
-    const lost = this.offSince >= 0 && s.time - this.offSince > 2.5, back = s.time < this.backEnd; this.aOn.set(drive && (s.wrongWay || lost || back)); const key = this.pad ? 'Y' : 'R';
+    const lost = this.offSince >= 0 && s.time - this.offSince > 2.5, back = s.time < this.backEnd; this.aOn.set(drive && (s.wrongWay || lost || back)); const key = this.pad ? '上键' : 'R';
     if (drive && s.wrongWay) { this.aText.set('逆行警告'); this.aHelp.set(`请立即调头，或按 ${key} 键重置回赛道（+5 秒）`); }
     else if (lost) { this.aText.set('偏离赛道'); this.aHelp.set(`按 ${key} 键重置回赛道（+5 秒）`); }
     else if (back) { this.aText.set('已重置回赛道'); this.aHelp.set(`+${this.more.toFixed(0)} 秒罚时`); }
   }
 
-  private updateF1(f1: F1TelemetryHud) {
-    for (let i = 0; i < 3; i++) {
-      const q = f1.sectors[i], dom = this.f1Sectors[i];
-      if (q.color !== dom.color || q.active !== dom.active) {
-        dom.color = q.color;
-        dom.active = q.active;
-        dom.el.dataset.color = q.color;
-        dom.el.classList.toggle('active', q.active);
-      }
-      if (q.time !== null) {
-        dom.time.set(q.time.toFixed(2) + 's');
-        dom.delta.set(q.delta !== null ? delta(q.delta, 2) : '');
-        dom.badge.set(q.color === 'purple' ? '紫标最快' : q.color === 'green' ? '个人最佳' : '较慢黄标');
-      } else if (q.active) {
-        dom.time.set(f1.currentSectorTime.toFixed(1) + 's');
-        dom.delta.set('');
-        dom.badge.set('计时中');
-      } else {
-        dom.time.set('--.--');
-        dom.delta.set('');
-        dom.badge.set('待进入');
-      }
-    }
-    this.f1DrsEl.dataset.state = f1.drsOpen ? 'open' : f1.drsReady ? 'ready' : 'off';
-    this.f1DrsTxt.set(f1.drsOpen ? 'DRS 开启' : 'DRS 待命');
-    this.f1GTxt.set(`过载 ${f1.gTotal.toFixed(1)}G`);
-    const pct = Math.round(f1.ers * 100);
-    this.f1ErsPct.set(`${pct}%`);
-    this.f1ErsFill.style.transform = `scaleX(${Math.max(0, Math.min(1, f1.ers)).toFixed(3)})`;
-    this.f1ErsEl.dataset.state = f1.ersState;
-    this.f1ErsState.set(f1.ersState === 'deploy' ? '释放加速中' : f1.ersState === 'harvest' ? 'MGU-K 回收中' : '按 N / 右Shift 释放');
-  }
-
   private updateArcade(a: ArcadeHud) {
     this.arcUrgent.set(a.timeLeft < 7.5);
-    this.arcTimeTxt.set(a.timeLeft.toFixed(1) + 's');
-    this.arcCpTxt.set(`${Math.ceil(a.nextCheckpointDist)}m`);
+    this.arcTimeTxt.set(a.timeLeft.toFixed(1) + ' 秒');
+    this.arcCpTxt.set(`${Math.ceil(a.nextCheckpointDist)} 米`);
     this.arcCpFill.style.transform = `scaleX(${a.checkpointProgress.toFixed(3)})`;
     this.arcScoreTxt.set(a.score.toLocaleString('zh-CN'));
     this.arcMedalEl.dataset.medal = a.medal;

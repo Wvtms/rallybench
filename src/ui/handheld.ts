@@ -29,6 +29,6 @@ share.addEventListener('click', () => {
 document.getElementById('view')?.remove(); document.documentElement.classList.add('handheld');
 document.body.append(h('main', '', title, h('div', 'words',
   ...(room
-    ? [h('h1', '', '你收到了联机竞速邀请'), h('p', '', '请在支持 WebGPU 的浏览器中打开此链接即可直接加入房间对决。'), share]
-    : [h('h1', '', BRAND.full), h('p', '', '请在支持 WebGPU 的现代浏览器（如 Chrome 121+、Edge 或 iOS 26+ Safari）中打开畅玩。'), share]))));
+    ? [h('h1', '', '你收到了联机竞速邀请'), h('p', '', '请在支持新一代图形加速的浏览器中打开此链接即可直接加入房间对决。'), share]
+    : [h('h1', '', BRAND.full), h('p', '', '请在支持新一代图形加速的现代浏览器（如新版系统浏览器或桌面浏览器）中打开畅玩。'), share]))));
 document.fonts.ready.then(() => { (window as any).__ready = true; });

@@ -99,7 +99,7 @@ export class App {
     if (p.garage) setCarId(p.garage);
     if (p.ui && !p.test) addEventListener('popstate', () => this.change(location.href, true), this.events);
     this.settings = p.ui && !p.test ? loadSettings() : { ...DEFAULT_SETTINGS };
-    if (isHandheld()) { if (!p.quality) this.settings.quality = 'low'; this.settings.steeringHelp = Math.max(this.settings.steeringHelp, 0.82); const cap = Math.max(innerWidth, innerHeight) < 820 ? 960 : 1280; this.settings.maxPixels = Math.min(this.settings.maxPixels, cap); }
+    if (isHandheld()) { this.settings.steeringHelp = Math.max(this.settings.steeringHelp, 0.72); }
     if (p.quality) this.settings.quality = p.quality; if (p.grain !== null) this.settings.grain = p.grain;
     if (p.ui && !p.test) mountTouchControls();
     canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:none;outline:none';
@@ -368,13 +368,12 @@ export class App {
   /** As long as nobody has chosen the graphics: the finest preset that reaches 60 pictures a second with something to spare, all pixels of a large display when that costs little. */
   private choose() {
     if (!this.free) return;
-    if (isHandheld()) { const P = this.pace, s = this.settings; s.quality = P.fits(PRESETS.medium, .55, .9) ? 'medium' : 'low'; this.ui?.setSettings(s); return; } const P = this.pace, S = this.scene, side = Math.max(S.canvas.clientWidth, S.canvas.clientHeight) * devicePixelRatio, full = side > 2600 ? 3840 : 2560, grow = Math.max(1, Math.min(side, full) / Math.min(side, 2560)), s = this.settings;
+    const P = this.pace, S = this.scene, side = Math.max(S.canvas.clientWidth, S.canvas.clientHeight) * devicePixelRatio, full = side > 2600 ? 3840 : 2560, grow = Math.max(1, Math.min(side, full) / Math.min(side, 2560)), s = this.settings;
     if (P.fits(PRESETS.ultra, .9, 1.6, grow)) { s.quality = 'ultra'; s.maxPixels = full; } else s.quality = P.fits(PRESETS.high, .55) ? 'high' : P.fits(PRESETS.medium, .5, .85) ? 'medium' : 'low'; this.ui?.setSettings(s);
   }
   private get free() { return !(this.p.test || this.p.quality || this.pace.fixed !== null || chosen()); }
   /** During a drive: the machine was busy when it was measured and can do more now. Only ever a finer preset. */
   private finer() {
-    if (isHandheld()) return;
     const P = this.pace, all = ['low', 'medium', 'high', 'ultra'] as const, fits = [() => true, () => P.fits(PRESETS.medium, .5, .85), () => P.fits(PRESETS.high, .55), () => P.fits(PRESETS.ultra, .9, 1.6)], now = all.indexOf(this.settings.quality); if (!this.free) return;
     for (let k = 3; k > now; k--) if (fits[k]()) { this.settings.quality = all[k]; this.ui?.setSettings(this.settings); this.preset(true); return; }
   }

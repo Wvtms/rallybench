@@ -12,34 +12,11 @@ export interface DriveInput {
   shiftUp: boolean;
   shiftDown: boolean;
   reset: boolean;
-  /** held while deploying F1 ERS or Arcade N2O (KeyN / ShiftRight / touch button) */
+  /** held while deploying Arcade nitro boost (KeyN / ShiftRight / touch button) */
   boost?: boolean;
 }
 
-export type GameModeId = 'rally' | 'f1' | 'arcade';
-export type SectorColor = 'none' | 'purple' | 'green' | 'yellow';
-
-export interface F1SectorHud {
-  index: 1 | 2 | 3;
-  time: number | null;
-  color: SectorColor;
-  active: boolean;
-  delta: number | null;
-}
-
-export interface F1TelemetryHud {
-  sectors: [F1SectorHud, F1SectorHud, F1SectorHud];
-  currentSector: 1 | 2 | 3;
-  currentSectorTime: number;
-  drsOpen: boolean;
-  drsReady: boolean;
-  /** 0 … 1 */
-  ers: number;
-  ersState: 'idle' | 'harvest' | 'deploy';
-  gLat: number;
-  gLong: number;
-  gTotal: number;
-}
+export type GameModeId = 'rally' | 'arcade';
 
 export type ArcadeMedal = 'SSS' | 'S' | 'A' | 'B' | 'C';
 
@@ -192,7 +169,6 @@ export interface RunResult {
   mode?: GameModeId;
   carCode?: string;
   carName?: string;
-  f1Sectors?: [F1SectorHud, F1SectorHud, F1SectorHud];
   arcadeScore?: number;
   arcadeMedal?: ArcadeMedal;
   arcadeMedalTitle?: string;
@@ -228,6 +204,5 @@ export interface HudState {
   wrongWay: boolean; offRoad: boolean;
   result: RunResult | null;
   fps: number;
-  f1?: F1TelemetryHud | null;
   arcade?: ArcadeHud | null;
 }

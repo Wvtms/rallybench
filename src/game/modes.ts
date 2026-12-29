@@ -1,13 +1,12 @@
 /**
- * APEX RALLY 极速版 — 三大核心玩法模式引擎（480Hz 确定性物理逻辑，无 DOM / WebGPU 依赖）
+ * 巅峰拉力 · 极速版 — 两大核心玩法模式引擎（480Hz 确定性物理逻辑，无 DOM / WebGPU 依赖）
  *
- * 1. 'rally'  🏁 拉力模式：经典拉力计时赛 + 可选 1v1 AI 同屏对决 + 中文领航员弯道路书
- * 2. 'f1'     🏎️ F1 模式：S1/S2/S3 紫/绿/黄排位分段计时 + 直道自动 DRS 减阻 + 刹车 MGU-K 回收 ERS 加速 + 瞬时 G 值
- * 3. 'arcade' 🔥 街机模式：28s 检查点生死倒计时（每 350m +13.5s / +1,500 分 / 补给氮气）+ 480Hz 1x–5x 漂移连击（2.6s 自动结算，撞车断连，漂移充能 N2O）+ 评级勋章
+ * 1. 'rally'  🏁 拉力模式：经典拉力计时赛 + 可选 1v1 智能对手同屏对决 + 中文领航员弯道路书
+ * 2. 'arcade' 🔥 街机模式：28 秒检查点生死倒计时（每 350 米 +13.5 秒 / +1,500 分 / 补给氮气）+ 480Hz 1x–5x 漂移连击（2.6 秒自动结算，撞车断连，漂移充能氮气）+ 评级勋章
  */
-import type { ArcadeHud, ArcadeMedal, F1SectorHud, F1TelemetryHud, GameModeId, SectorColor } from '../types.ts';
+import type { ArcadeHud, ArcadeMedal, GameModeId } from '../types.ts';
 import type { Car, Controls } from '../physics/car.ts';
-import { DT, G } from '../physics/params.ts';
+import { DT } from '../physics/params.ts';
 import { atan2, hypot } from '../physics/num.ts';
 import { FINISH, START } from './stage.ts';
 import { setCarId, type CarId } from './garage.ts';
@@ -21,7 +20,7 @@ export interface GameModeSpec {
   readonly defaultCar: CarId;
 }
 
-export const MODE_ORDER: readonly GameModeId[] = ['rally', 'f1', 'arcade'];
+export const MODE_ORDER: readonly GameModeId[] = ['rally', 'arcade'];
 
 export const GAME_MODES: Record<GameModeId, GameModeSpec> = {
   rally: {
@@ -29,30 +28,20 @@ export const GAME_MODES: Record<GameModeId, GameModeSpec> = {
     icon: '🏁',
     label: '拉力模式',
     shortLabel: '拉力',
-    desc: '经典赛段计时 · 可选 1v1 AI 同屏对决 · 中文领航员路书',
+    desc: '经典赛段计时 · 可选 1 对 1 智能对手 · 中文领航员路书',
     defaultCar: 'wrc',
-  },
-  f1: {
-    id: 'f1',
-    icon: '🏎️',
-    label: 'F1 模式',
-    shortLabel: 'F1',
-    desc: 'S1/S2/S3 紫绿黄排位分段 · 直道自动 DRS · 刹车回收 ERS 加速',
-    defaultCar: 'f1',
   },
   arcade: {
     id: 'arcade',
     icon: '🔥',
     label: '街机模式',
     shortLabel: '街机',
-    desc: '28s 检查点生死续命 · 480Hz 1x-5x 漂移连击积分 · N2O 氮气加速',
+    desc: '28 秒检查点生死续命 · 480Hz 漂移连击积分 · 氮气加速',
     defaultCar: 'drift',
   },
 };
 
 const MODE_KEY = 'apexrally.mode.v2';
-const F1_OVERALL_KEY = 'apexrally.f1.overall.v2';
-const F1_PERSONAL_KEY = 'apexrally.f1.personal.v2';
 const ARCADE_BEST_KEY = 'apexrally.arcade.best.v2';
 
 function readStorage(key: string): string | null {
@@ -64,7 +53,7 @@ function writeStorage(key: string, val: string) {
 
 const initMode = (): GameModeId => {
   const s = readStorage(MODE_KEY);
-  return s === 'rally' || s === 'f1' || s === 'arcade' ? s : 'rally';
+  return s === 'rally' || s === 'arcade' ? s : 'rally';
 };
 
 let currentMode: GameModeId = initMode();
@@ -108,201 +97,8 @@ export function saveArcadeBestScore(score: number): boolean {
 }
 
 const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
-
 // ============================================================================
-// F1 MODE 480Hz ENGINE (S1/S2/S3 Purple/Green/Yellow + Auto DRS + MGU-K ERS + G-Force)
-// ============================================================================
-
-const DEFAULT_OVERALL_SECTORS: [number, number, number] = [13.20, 13.85, 12.95];
-const DEFAULT_PERSONAL_SECTORS: [number, number, number] = [15.40, 16.10, 15.10];
-
-function loadSectorBenchmarks(key: string, fallback: [number, number, number]): [number, number, number] {
-  try {
-    const raw = JSON.parse(readStorage(key) ?? 'null');
-    if (Array.isArray(raw) && raw.length === 3 && raw.every(x => typeof x === 'number' && x > 3 && x < 180)) {
-      return [raw[0], raw[1], raw[2]];
-    }
-  } catch { /* ignore */ }
-  return [...fallback];
-}
-
-export class F1ModeEngine {
-  private overallBest: [number, number, number] = loadSectorBenchmarks(F1_OVERALL_KEY, DEFAULT_OVERALL_SECTORS);
-  private personalBest: [number, number, number] = loadSectorBenchmarks(F1_PERSONAL_KEY, DEFAULT_PERSONAL_SECTORS);
-  private sectorStartClock = 0;
-  private sectorIndex: 0 | 1 | 2 = 0;
-  private drsOpen = false;
-  private drsReady = false;
-  private ers = 0.68;
-  private ersState: 'idle' | 'harvest' | 'deploy' = 'idle';
-  private sectors: [F1SectorHud, F1SectorHud, F1SectorHud] = [
-    { index: 1, time: null, color: 'none', active: true, delta: null },
-    { index: 2, time: null, color: 'none', active: false, delta: null },
-    { index: 3, time: null, color: 'none', active: false, delta: null },
-  ];
-
-  readonly hud: F1TelemetryHud = {
-    sectors: this.sectors,
-    currentSector: 1,
-    currentSectorTime: 0,
-    drsOpen: false,
-    drsReady: false,
-    ers: 0.68,
-    ersState: 'idle',
-    gLat: 0,
-    gLong: 0,
-    gTotal: 0,
-  };
-
-  reset() {
-    this.overallBest = loadSectorBenchmarks(F1_OVERALL_KEY, DEFAULT_OVERALL_SECTORS);
-    this.personalBest = loadSectorBenchmarks(F1_PERSONAL_KEY, DEFAULT_PERSONAL_SECTORS);
-    this.sectorStartClock = 0;
-    this.sectorIndex = 0;
-    this.drsOpen = false;
-    this.drsReady = false;
-    this.ers = 0.68;
-    this.ersState = 'idle';
-    for (let i = 0; i < 3; i++) {
-      this.sectors[i] = { index: (i + 1) as 1 | 2 | 3, time: null, color: 'none', active: i === 0, delta: null };
-    }
-    this.syncHud(null, 0);
-  }
-
-  /** Called when transitioning to a new lap on multi-lap runs. */
-  onNewLap(raceClock: number) {
-    this.completeSector(2, raceClock);
-    this.sectorIndex = 0;
-    this.sectorStartClock = raceClock;
-    for (let i = 0; i < 3; i++) {
-      this.sectors[i].active = i === 0;
-    }
-  }
-
-  /** Called on final finish crossing so S3 is always recorded cleanly. */
-  onFinish(exactClock: number, car: Car) {
-    if (this.sectorIndex <= 2 && (this.sectors[2].time === null || this.sectors[2].active)) {
-      this.completeSector(2, exactClock);
-    }
-    this.drsOpen = false;
-    this.drsReady = false;
-    this.ersState = 'idle';
-    car.drs = 0;
-    car.boostForce = 0;
-    this.syncHud(car, exactClock);
-  }
-
-  private completeSector(idx: 0 | 1 | 2, clockNow: number) {
-    const secTime = Math.max(0.01, clockNow - this.sectorStartClock);
-    const prevOverall = this.overallBest[idx];
-    const prevPersonal = this.personalBest[idx];
-    let color: SectorColor;
-    let delta: number;
-    if (secTime <= prevOverall) {
-      color = 'purple';
-      delta = secTime - prevOverall;
-      this.overallBest[idx] = secTime;
-      this.personalBest[idx] = Math.min(prevPersonal, secTime);
-      writeStorage(F1_OVERALL_KEY, JSON.stringify(this.overallBest));
-      writeStorage(F1_PERSONAL_KEY, JSON.stringify(this.personalBest));
-    } else if (secTime <= prevPersonal) {
-      color = 'green';
-      delta = secTime - prevPersonal;
-      this.personalBest[idx] = secTime;
-      writeStorage(F1_PERSONAL_KEY, JSON.stringify(this.personalBest));
-    } else {
-      color = 'yellow';
-      delta = secTime - prevPersonal;
-    }
-    this.sectors[idx] = {
-      index: (idx + 1) as 1 | 2 | 3,
-      time: secTime,
-      color,
-      active: false,
-      delta,
-    };
-  }
-
-  /** One 480Hz physics step during active driving. */
-  step(car: Car, ctrl: Controls, boostHeld: boolean, raceClock: number, offRoad: boolean) {
-    const span = FINISH - START;
-    const relS = clamp(car.s - START, 0, span);
-    const s1End = span / 3;
-    const s2End = (span * 2) / 3;
-
-    if (this.sectorIndex === 0 && relS >= s1End) {
-      this.completeSector(0, raceClock);
-      this.sectorIndex = 1;
-      this.sectorStartClock = raceClock;
-      this.sectors[1].active = true;
-    } else if (this.sectorIndex === 1 && relS >= s2End) {
-      this.completeSector(1, raceClock);
-      this.sectorIndex = 2;
-      this.sectorStartClock = raceClock;
-      this.sectors[2].active = true;
-    }
-
-    // ---- Automatic DRS on straights
-    const curv = Math.abs(car.road.curvature);
-    const speed = car.speed;
-    const straightZone = curv < (this.drsOpen ? 0.0072 : 0.0052);
-    this.drsReady = straightZone && !offRoad && speed > 14;
-    if (this.drsOpen) {
-      if (!straightZone || offRoad || ctrl.brake > 0.05 || ctrl.handbrake > 0.08 || ctrl.throttle < 0.42 || Math.abs(car.steerNow) > 0.12 || speed < 17) {
-        this.drsOpen = false;
-      }
-    } else if (straightZone && !offRoad && speed > 19 && ctrl.throttle > 0.60 && ctrl.brake < 0.04 && ctrl.handbrake < 0.05 && Math.abs(car.steerNow) < 0.095 && car.air < 0.05) {
-      this.drsOpen = true;
-    }
-    const drsGoal = this.drsOpen ? 1 : 0;
-    car.drs += (drsGoal - car.drs) * Math.min(1, DT / (drsGoal > car.drs ? 0.08 : 0.035));
-
-    // ---- MGU-K ERS kinetic recovery on braking + deployment on KeyN / ShiftRight / Touch button
-    if (boostHeld && this.ers > 0.008 && ctrl.brake < 0.35) {
-      this.ers = Math.max(0, this.ers - 0.18 * DT);
-      this.ersState = 'deploy';
-      ctrl.throttle = Math.max(ctrl.throttle, 0.88);
-      // 120kW MGU-K electric boost tapered smoothly with speed
-      const elecForce = clamp(118000 / Math.max(Math.abs(speed), 26), 1950, 3900);
-      car.boostForce = elecForce;
-    } else {
-      car.boostForce = 0;
-      if (ctrl.brake > 0.05 && speed > 3.5 && this.ers < 1) {
-        const harvest = 0.28 * ctrl.brake * clamp(speed / 25, 0.25, 1.45) * DT;
-        this.ers = Math.min(1, this.ers + harvest);
-        this.ersState = 'harvest';
-      } else if (ctrl.throttle < 0.08 && speed > 15 && this.ers < 1) {
-        this.ers = Math.min(1, this.ers + 0.045 * clamp(speed / 30, 0.2, 1) * DT);
-        this.ersState = 'harvest';
-      } else {
-        this.ersState = 'idle';
-      }
-    }
-
-    this.syncHud(car, raceClock);
-  }
-
-  syncHud(car: Car | null, raceClock: number) {
-    const h = this.hud;
-    h.sectors = this.sectors;
-    h.currentSector = (this.sectorIndex + 1) as 1 | 2 | 3;
-    h.currentSectorTime = Math.max(0, raceClock - this.sectorStartClock);
-    h.drsOpen = this.drsOpen;
-    h.drsReady = this.drsReady;
-    h.ers = this.ers;
-    h.ersState = this.ersState;
-    if (car) {
-      h.gLat = car.acc[0] / G;
-      h.gLong = car.acc[1] / G;
-      h.gTotal = hypot(h.gLat, h.gLong);
-    } else {
-      h.gLat = h.gLong = h.gTotal = 0;
-    }
-  }
-}
-
-// ============================================================================
-// ARCADE MODE 480Hz ENGINE (28s Checkpoint Survival + 1x-5x Drift Combo + N2O)
+// ARCADE MODE 480Hz ENGINE (28s Checkpoint Survival + 1x-5x Drift Combo + Nitro)
 // ============================================================================
 
 export const ARCADE_INIT_TIME = 28.0;
@@ -428,7 +224,6 @@ export class ArcadeModeEngine {
     }
     this.nitroActive = false;
     car.boostForce = 0;
-    car.drs = 0;
     saveArcadeBestScore(this.score);
     this.syncHud(cumDist, totalDist);
   }
@@ -438,14 +233,13 @@ export class ArcadeModeEngine {
    * Returns true if countdown timer reached 0 (timeout finish!).
    */
   step(car: Car, ctrl: Controls, boostHeld: boolean, cumDist: number, totalDist: number): boolean {
-    car.drs = 0;
     if (this.bannerTimer > 0) {
       this.bannerTimer = Math.max(0, this.bannerTimer - DT);
       if (this.bannerTimer <= 0) { this.banner = ''; this.bannerTone = ''; }
     }
     if (this.brokenTimer > 0) this.brokenTimer = Math.max(0, this.brokenTimer - DT);
 
-    // ---- 1. 350m Checkpoint survival timer & score & N2O refill
+    // ---- 1. 350m Checkpoint survival timer & score & nitro refill
     while (cumDist >= this.nextCpDist && this.nextCpDist < totalDist - 25) {
       this.timeLeft += ARCADE_CHECKPOINT_BONUS_SEC;
       this.score += ARCADE_CHECKPOINT_BONUS_PTS;
@@ -453,7 +247,7 @@ export class ArcadeModeEngine {
       this.checkpointsPassed++;
       this.lastCpDist = this.nextCpDist;
       this.nextCpDist += ARCADE_CHECKPOINT_STEP;
-      this.showBanner(`检查点 +${ARCADE_CHECKPOINT_BONUS_SEC}s · +1,500 分 · N2O 补给`, 'bonus', 2.4);
+      this.showBanner(`检查点 +${ARCADE_CHECKPOINT_BONUS_SEC} 秒 · +1,500 分 · 氮气补给`, 'bonus', 2.4);
     }
 
     this.timeLeft = Math.max(0, this.timeLeft - DT);

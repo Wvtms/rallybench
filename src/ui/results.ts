@@ -26,19 +26,18 @@ export function asText(r: RunResult, way: number, units: Units, name = ''): stri
   const modeName = GAME_MODES[mode].label;
   const carLine = r.carCode ? `赛车：${r.carCode} ${r.carName ?? ''}`.trim() : '';
   const best = r.previousBest !== null && !r.arcadeTimedOut ? `（${r.best ? '刷新最佳，' : ''}${delta(r.time - r.previousBest)}）` : '';
-  const extra = mode === 'f1' && r.f1Sectors
-    ? `排位三段：${r.f1Sectors.map(s => `S${s.index} ${s.time !== null ? s.time.toFixed(2) + 's' : '--'}`).join(' / ')}`
-    : mode === 'arcade'
-      ? `街机总分：${(r.arcadeScore ?? 0).toLocaleString('zh-CN')} 分（${r.arcadeMedal ?? 'C'} 级 · 检查点 ×${r.arcadeCheckpoints ?? 0}）`
-      : r.splits.length ? `分段计时：${r.splits.map(t => clock(t, 2, true)).join('  ')}` : '';
+  const unitText = units === 'mph' ? '英里/时' : '公里/时';
+  const extra = mode === 'arcade'
+    ? `街机总分：${(r.arcadeScore ?? 0).toLocaleString('zh-CN')} 分（${r.arcadeMedal ?? 'C'} 级 · 检查点 ×${r.arcadeCheckpoints ?? 0}）`
+    : r.splits.length ? `分段计时：${r.splits.map(t => clock(t, 2, true)).join('  ')}` : '';
   return [
-    `${BRAND.full} · ${modeName} · ${(way / 1000).toFixed(2)} km`,
+    `${BRAND.full} · ${modeName} · ${(way / 1000).toFixed(2)} 公里`,
     name && `车手：${name}`,
     carLine,
     `用时：${clock(r.time, 2, true)}${best}`,
     extra,
     r.penalties ? `罚时：+${r.penalties.toFixed(0)} 秒` : '',
-    `极速：${speed(r.topSpeed, units)} ${units}`,
+    `极速：${speed(r.topSpeed, units)} ${unitText}`,
     location.protocol === 'https:' ? location.origin + location.pathname : '',
   ].filter(Boolean).join('\n');
 }

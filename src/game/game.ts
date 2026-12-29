@@ -19,7 +19,7 @@ import { Director } from './director.ts';
 import { getCarSpec, type GarageCarSpec } from './garage.ts';
 import { Helmet } from './helmet.ts';
 import { Input } from './input.ts';
-import { ArcadeModeEngine, F1ModeEngine, getGameMode, setGameMode } from './modes.ts';
+import { ArcadeModeEngine, getGameMode, setGameMode } from './modes.ts';
 import { FINISH, newWeather, paceNotes, SPLITS, START, weatherAt, type Note } from './stage.ts';
 import { getStageLaps } from './world_mods.ts';
 import { fingerprint, Recorder, round, type Recorded } from './record.ts';
@@ -73,11 +73,10 @@ export class Game {
   camera: CameraMode = 'cockpit'; menuCamera: CameraMode = 'trackside';
   /** the simulation behind `car` */
   readonly body: Car; readonly driver: Driver; readonly ai: Ai;
-  /** active game mode & 480Hz telemetry engines */
+  /** active game mode & 480Hz telemetry engine */
   gameMode: GameModeId = getGameMode();
-  readonly f1 = new F1ModeEngine();
   readonly arcade = new ArcadeModeEngine();
-  /** scripted / headless test override for ERS or N2O deployment */
+  /** scripted / headless test override for Arcade nitro deployment */
   testBoost = false;
   phase: Phase = 'menu';
   /** the computer drives, also during a stage (tests, pictures) */
@@ -98,7 +97,7 @@ export class Game {
   /** `run` is not needed any more (the track knows the run of the film) and may be null. */
   constructor(track: Track, run: unknown = null, settings: Settings = DEFAULT_SETTINGS) {
     void run; this.track = track; this.settings = { ...settings }; const spec = getCarSpec(); this.body = new Car(track, spec.params); this.body.events = this.events; const hurt = this.hurt = new Damage(track); this.damage = { state: hurt, t: 0 }; hurt.onEvent = e => { this.events.push(e); }; this.body.body.onTouch = q => { if (this.phase !== 'menu') hurt.touch(q, this.tick / 480, this.body); }; this.broken = this.body.body.broken; this.driver = new Driver(this.body); this.ai = new Ai(this.body, this.buildAiPlan()); this.cams = new Cameras(track); this.director = new Director(track); this.view = this.cams.view; this.notes = paceNotes(track); this.best = loadBest();
-    this.hud = { phase: 'menu', mode: this.gameMode, carCode: spec.code, carName: spec.name, countdown: COUNT, time: 0, speed: 0, gear: 1, rpm: 0, progress: 0, toGo: FINISH - START, splits: [], best: this.best?.time ?? null, note: null, wrongWay: false, offRoad: false, result: null, fps: 60, penalties: 0, held: false, f1: this.gameMode === 'f1' ? this.f1.hud : null, arcade: this.gameMode === 'arcade' ? this.arcade.hud : null }; this.toMenu(); this.update(0);
+    this.hud = { phase: 'menu', mode: this.gameMode, carCode: spec.code, carName: spec.name, countdown: COUNT, time: 0, speed: 0, gear: 1, rpm: 0, progress: 0, toGo: FINISH - START, splits: [], best: this.best?.time ?? null, note: null, wrongWay: false, offRoad: false, result: null, fps: 60, penalties: 0, held: false, arcade: this.gameMode === 'arcade' ? this.arcade.hud : null }; this.toMenu(); this.update(0);
   }
 
   private buildAiPlan(): Plan {
@@ -125,16 +124,13 @@ export class Game {
     }
   }
 
-  /** Switch between Rally, F1, and Arcade modes. */
+  /** Switch between Rally and Arcade modes. */
   setMode(mode: GameModeId) {
     this.gameMode = mode;
     if (getGameMode() !== mode) setGameMode(mode, false);
-    this.f1.reset();
     this.arcade.reset();
-    this.body.drs = 0;
     this.body.boostForce = 0;
     this.hud.mode = mode;
-    this.hud.f1 = mode === 'f1' ? this.f1.hud : null;
     this.hud.arcade = mode === 'arcade' ? this.arcade.hud : null;
     if (mode !== 'rally') this.hud.note = null;
   }
@@ -188,7 +184,7 @@ export class Game {
   get flow() { return this.phase === 'replay' ? Math.min(1, Math.abs(this.playRate)) : 1; }
 
   private fine(sec: number) { this.pen += sec; }
-  private clear() { this.lap = 1; this.totalLaps = getStageLaps(); this.clock = 0; this.pen = 0; this.totals = []; this.nextSplit = 0; this.top = 0; this.counting = false; this.tape.clear(); this.hurt.clear(); this.tick = 0; this.wrong = this.out = this.flip = this.stuck = this.rest = this.rocking = 0; this.noteAt = 0; this.f1.reset(); this.arcade.reset(); this.body.drs = 0; this.body.boostForce = 0; const h = this.hud, spec = getCarSpec(); h.mode = this.gameMode; h.carCode = spec.code; h.carName = spec.name; h.splits = []; h.result = null; h.wrongWay = h.offRoad = false; h.note = null; h.penalties = 0; h.time = 0; h.f1 = this.gameMode === 'f1' ? this.f1.hud : null; h.arcade = this.gameMode === 'arcade' ? this.arcade.hud : null; }
+  private clear() { this.lap = 1; this.totalLaps = getStageLaps(); this.clock = 0; this.pen = 0; this.totals = []; this.nextSplit = 0; this.top = 0; this.counting = false; this.tape.clear(); this.hurt.clear(); this.tick = 0; this.wrong = this.out = this.flip = this.stuck = this.rest = this.rocking = 0; this.noteAt = 0; this.arcade.reset(); this.body.boostForce = 0; const h = this.hud, spec = getCarSpec(); h.mode = this.gameMode; h.carCode = spec.code; h.carName = spec.name; h.splits = []; h.result = null; h.wrongWay = h.offRoad = false; h.note = null; h.penalties = 0; h.time = 0; h.arcade = this.gameMode === 'arcade' ? this.arcade.hud : null; }
   private line(count: number) { this.phase = 'countdown'; this.count = count; this.intro = this.held = false; this.clear(); this.body.body.mend(); this.put(START, this.mate?.lane ?? 0, 0); this.cams.jump(); this.input.clear(); this.inp.shiftUp = this.inp.shiftDown = false; this.listen(); this.record.start(Math.round(count / DT), this.mode, fingerprint(this.track)); if (this.keep) this.best ??= loadBest(); this.hud.best = this.best?.time ?? null; }
   private put(s: number, d: number, v: number) { this.body.place(s, d, 0, v); this.driver.reset(); this.ai.reset(); this.helmet.reset(); this.body.write(this.a); this.body.write(this.b); this.left = 0; this.lastS = s; this.flip = this.stuck = this.out = this.away = this.wrong = 0; this.outS = s; this.anchorX = this.anchorY = this.rockX = this.rockY = 1e9; this.tape.jump(); this.hurt.lift(this.tick / 480); this.cams.jump(); this.mate?.moved(); }
 
@@ -230,22 +226,14 @@ export class Game {
       if (i === n - 1) this.save(this.a); let c: Controls;
       if (computer) { c = this.ai.step(); if (this.count > 0) { c.clutch = 1; c.brake = 1; c.steer = 0; c.throttle = clamp((4700 - B.drive.rpm) / 500, 0, 1); this.ai.hold(); } else if (this.phase === 'menu') { c.clutch = 1; c.brake = 1; c.throttle = 0; c.steer = MENU.steer * B.p.steerMax; this.ai.hold(); } }
       else { inp.clutch = this.count > 0 ? 1 : 0; c = this.driver.step(inp, m); if (this.count > 0) c.brake = 1; inp.shiftUp = inp.shiftDown = false; }
-      if (this.driving && this.phase !== 'finish') {
+      if (this.driving && this.phase !== 'finish' && this.gameMode === 'arcade') {
         const boostHeld = !!(inp.boost || this.testBoost);
-        if (this.gameMode === 'f1') {
-          this.f1.step(B, c, boostHeld, this.clock, this.hud.offRoad);
-        } else if (this.gameMode === 'arcade') {
-          const span = FINISH - START, totalDist = span * this.totalLaps;
-          const cumDist = (this.lap - 1) * span + clamp(B.s - START, 0, span);
-          if (this.arcade.step(B, c, boostHeld, cumDist, totalDist)) {
-            this.finish(this.clock, true);
-          }
-        } else {
-          B.drs = 0;
-          B.boostForce = 0;
+        const span = FINISH - START, totalDist = span * this.totalLaps;
+        const cumDist = (this.lap - 1) * span + clamp(B.s - START, 0, span);
+        if (this.arcade.step(B, c, boostHeld, cumDist, totalDist)) {
+          this.finish(this.clock, true);
         }
       } else {
-        B.drs = 0;
         B.boostForce = 0;
       }
       M?.before(); B.step(c); M?.after(this.tick, i === n - 1); this.hurt.step(this.tick / 480, B); this.helmet.step(B); this.rules(); if (this.tick++ % (480 / TAPE_HZ) === 0 && rec) { this.save(this.b); T.add(this.b); M?.stamp(); }
@@ -264,7 +252,6 @@ export class Game {
       if (s >= FINISH && this.lastS < FINISH) {
         if (this.lap < this.totalLaps) {
           this.hud.splits.push({ at: this.lap / this.totalLaps, time: this.clock, delta: null });
-          if (this.gameMode === 'f1') this.f1.onNewLap(this.clock);
           this.lap++;
           const rollD = clamp(B.d, -2.6, 2.6), rollV = clamp(Math.abs(B.speed), 18, 34);
           this.put(START, rollD, rollV);
@@ -287,17 +274,12 @@ export class Game {
 
   private finish(time: number, arcadeTimeout = false) {
     const spec = getCarSpec();
-    if (this.gameMode === 'f1') {
-      this.f1.onFinish(time, this.body);
-    } else if (this.gameMode === 'arcade' && !arcadeTimeout) {
+    if (this.gameMode === 'arcade' && !arcadeTimeout) {
       const totalDist = (FINISH - START) * this.totalLaps;
       this.arcade.onFinish(this.body, totalDist, totalDist);
     }
     const total = time + this.pen, splits = this.hud.splits.map(q => q.time), player = !this.auto && this.keep, old = player ? this.best : null, best = !arcadeTimeout && player && (!old || total < old.time);
     this.phase = 'finish'; this.last = stopFor(this.body.speed); this.endT = 0; this.counting = false; this.clock = time; this.hud.wrongWay = this.hud.offRoad = false;
-    const f1Sectors = this.gameMode === 'f1'
-      ? [{ ...this.f1.hud.sectors[0] }, { ...this.f1.hud.sectors[1] }, { ...this.f1.hud.sectors[2] }] as [typeof this.f1.hud.sectors[0], typeof this.f1.hud.sectors[1], typeof this.f1.hud.sectors[2]]
-      : undefined;
     this.hud.result = {
       time: total,
       splits,
@@ -309,7 +291,6 @@ export class Game {
       mode: this.gameMode,
       carCode: spec.code,
       carName: spec.name,
-      f1Sectors,
       ...(this.gameMode === 'arcade' ? {
         arcadeScore: this.arcade.hud.score,
         arcadeMedal: this.arcade.hud.medal,
@@ -333,7 +314,6 @@ export class Game {
   // ---------------------------------------------------------------- interface
   private show() {
     this.damage.t = this.phase === 'replay' ? this.playT : this.tick / 480; const h = this.hud, c = this.car, replay = this.phase === 'replay', spec = getCarSpec(); if (this.phase === 'countdown' && this.count <= 0 && h.countdown <= 0) this.phase = 'drive'; h.phase = this.phase; h.mode = this.gameMode; h.carCode = spec.code; h.carName = spec.name; h.held = this.held; h.countdown = this.count; h.time = replay ? clamp(this.playT - this.t0, 0, this.clock) : this.clock; h.speed = Math.abs(c.speed); h.gear = c.gear; h.rpm = c.rpm; const span = FINISH - START, totalDist = span * this.totalLaps, driven = (this.lap - 1) * span + clamp(c.s - START, 0, span); h.progress = clamp(driven / totalDist, 0, 1); h.toGo = Math.max(0, totalDist - driven); h.lap = this.lap; h.totalLaps = this.totalLaps; h.penalties = this.pen; h.fps = this.fps;
-    h.f1 = this.gameMode === 'f1' ? this.f1.hud : null;
     h.arcade = this.gameMode === 'arcade' ? this.arcade.hud : null;
     if (this.gameMode === 'rally') this.note(c, h); else h.note = null;
     const at = this.phase === 'pause' ? this.before : this.phase; if ((at === 'drive' || (at === 'countdown' && this.count <= 0)) && this.gameMode !== 'arcade' && this.best?.ghost && !this.auto) { this.ghost = this.clock < this.best.ghost.seconds ? this.ghostCar : null; if (this.ghost) { this.best.ghost.at(this.clock, this.ghost); this.ghostShow = sst(4.5, 11, hypot(this.ghost.x - c.x, this.ghost.y - c.y)); } } else this.ghost = null;

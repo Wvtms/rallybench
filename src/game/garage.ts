@@ -1,12 +1,12 @@
 /**
- * APEX RALLY 极速版 — 6 车实时换装车库（独立 4K WebGPU 涂装 + 独立 480Hz 物理调校）
- * 以及 1v1 AI 对手 #88 银焰竞速涂装。
+ * 巅峰拉力 · 极速版 — 5 车实时换装车库（独立 4K 涂装 + 独立 480Hz 物理调校）
+ * 以及 1 对 1 智能对手 #88 银焰竞速涂装。
  * 纯数据与状态模块，无 DOM / WebGPU 运行时依赖，完全兼容浏览器与 Node 22 无头物理测试。
  */
 import { CAR, type CarParams, type GripSet } from '../physics/params.ts';
 import type { Livery } from '../render/paint.ts';
 
-export type CarId = 'f1' | 'wrc' | 'groupb' | 'drift' | 'hillclimb' | 'gtr';
+export type CarId = 'wrc' | 'groupb' | 'drift' | 'hillclimb' | 'gtr';
 
 export interface GarageCarSpec {
   readonly id: CarId;
@@ -60,81 +60,20 @@ function makeParams(overrides: Partial<CarParams>): CarParams {
   };
 }
 
-export const GARAGE_ORDER: readonly CarId[] = ['wrc', 'f1', 'groupb', 'drift', 'hillclimb', 'gtr'];
+export const GARAGE_ORDER: readonly CarId[] = ['wrc', 'groupb', 'drift', 'hillclimb', 'gtr'];
 
 export const GARAGE_CARS: Record<CarId, GarageCarSpec> = {
-  f1: {
-    id: 'f1',
-    number: 33,
-    badge: '33',
-    code: '#33',
-    name: 'APEX F1-V10 方程式',
-    fullName: '#33 APEX F1-V10 方程式',
-    tagline: '798 kg · 光头胎高下压力 · 极速 266 km/h',
-    massKg: 798,
-    topKmh: 266,
-    driveLabel: '中置高转 V10',
-    livery: {
-      number: 33,
-      body: '#12265e',
-      stripes: '#e62429',
-      rear: '#0a1433',
-      roof: '#ffd23f',
-    },
-    // bodyMass 670 + 4 * cornerMass 32 = 798 kg exact FIA minimum weight
-    params: makeParams({
-      bodyMass: 670,
-      cornerMass: 32,
-      Ipitch: 1120,
-      Iroll: 340,
-      Iyaw: 1280,
-      cgY: 0.02,
-      cgZ: 0.35,
-      spring: [52e3, 54e3],
-      damperBump: [2100, 2150],
-      damperRebound: [3900, 4000],
-      bar: [1400, 900],
-      relaxX: 0.08,
-      relaxY: 0.20,
-      loadRef: 2600,
-      loadFade: 0.052,
-      tarmac: { mu: 1.46, peakX: 0.115, peakY: 0.185, shape: 1.32, roll: 0.011 } as GripSet,
-      dirt: { mu: 0.72, peakX: 0.20, peakY: 0.25, shape: 1.18, roll: 0.045 } as GripSet,
-      soft: { mu: 0.56, peakX: 0.28, peakY: 0.32, shape: 1.10, roll: 0.130 } as GripSet,
-      rearGrip: 0.98,
-      idle: 1350,
-      limiter: 8780,
-      engineInertia: 0.11,
-      torque: [0, 145, 235, 345, 440, 515, 555, 568, 548, 465],
-      noBoost: 0.90,
-      top: [20.5, 30.0, 40.2, 51.0, 62.2, 73.9], // 73.9 m/s = 266.0 km/h
-      topReverse: 12.0,
-      clutchTorque: 980,
-      frontShare: 0.18,
-      centre: { preload: 45, ramp: 0.22, viscous: 12 },
-      front: { preload: 22, ramp: 0.18, viscous: 6 },
-      rear: { preload: 55, ramp: 0.38, viscous: 14 },
-      brakeFront: 3300,
-      brakeRear: 2550,
-      handbrakeRear: 2600,
-      drag: 0.48,
-      liftFront: 0.62,
-      liftRear: 0.88,
-      steerMax: 0.56,
-    }),
-  },
-
   wrc: {
     id: 'wrc',
     number: 1,
     badge: '01',
     code: '#01',
-    name: '蓝金 WRC 战车',
-    fullName: '#01 蓝金 WRC 战车',
-    tagline: '四驱均衡强抓地 · 极速 167 km/h',
+    name: '蓝金拉力战车',
+    fullName: '#01 蓝金拉力战车',
+    tagline: '全时四驱均衡抓地 · 极速 167 公里/时',
     massKg: 1188,
     topKmh: 167,
-    driveLabel: '全时四驱 AWD',
+    driveLabel: '全时四驱',
     livery: {
       number: 1,
       body: '#0c3b8e',
@@ -182,9 +121,9 @@ export const GARAGE_CARS: Record<CarId, GarageCarSpec> = {
     number: 22,
     badge: '22',
     code: '#22',
-    name: '烈焰红黑 Group B',
-    fullName: '#22 烈焰红黑 Group B',
-    tagline: '大涡轮暴躁动力 · 极速 194 km/h',
+    name: '烈焰红黑经典',
+    fullName: '#22 烈焰红黑经典',
+    tagline: '大涡轮暴躁动力 · 极速 194 公里/时',
     massKg: 1084,
     topKmh: 194,
     driveLabel: '狂暴涡轮四驱',
@@ -293,9 +232,9 @@ export const GARAGE_CARS: Record<CarId, GarageCarSpec> = {
     number: 7,
     badge: '07',
     code: '#07',
-    name: '极地白蓝 爬山赛',
-    fullName: '#07 极地白蓝 爬山赛',
-    tagline: '915 kg 超轻高转 · 弯道强抓地',
+    name: '极地白蓝爬山赛',
+    fullName: '#07 极地白蓝爬山赛',
+    tagline: '915 公斤超轻高转 · 弯道强抓地',
     massKg: 915,
     topKmh: 182,
     driveLabel: '超轻高下压力四驱',
@@ -353,9 +292,9 @@ export const GARAGE_CARS: Record<CarId, GarageCarSpec> = {
     number: 99,
     badge: '99',
     code: '#99',
-    name: '翡翠霓虹 GT-R',
-    fullName: '#99 翡翠霓虹 GT-R',
-    tagline: '全能四驱 · 极速 176 km/h',
+    name: '翡翠霓虹性能车',
+    fullName: '#99 翡翠霓虹性能车',
+    tagline: '全能双涡轮四驱 · 极速 176 公里/时',
     massKg: 1252,
     topKmh: 176,
     driveLabel: '全能双涡轮四驱',
