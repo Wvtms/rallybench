@@ -302,8 +302,18 @@ export class UI {
       ? (getArcadeBestScore() > 0 ? `${getArcadeBestScore().toLocaleString('zh-CN')} 分` : '')
       : (s.best ? clock(s.best, 2, true) : '');
 
+    const f1CircuitItem: Item[] = mode === 'f1'
+      ? [{
+          id: 'f1circuit',
+          label: '🏎️ 进入真 3D F1 赛道',
+          note: 'APEX FORMULA · 6 条 GP 赛道 · 19 AI',
+          run: () => { location.href = './f1/'; },
+        }]
+      : [];
+
     const list: List = new List([
       startItem,
+      ...f1CircuitItem,
       modeItem,
       garageItem,
       ...aiItems,

@@ -101,7 +101,7 @@ const ABOUT_ITEMS: [string, string][] = [
   ['游戏版本', 'APEX RALLY 极速版 — 浏览器原生 WebGPU 实时光影渲染与 480Hz 拟真物理竞速。'],
   ['三大模式', '🏁 拉力模式（中文领航员路书 / 1v1 AI 对决）、🏎️ F1 模式（S1/S2/S3 紫绿黄排位 / 自动 DRS / 刹车回收 ERS）、🔥 街机模式（28s 检查点生死续命 / 1x–5x 漂移连击 / N2O 氮气）。'],
   ['实时车库', '6 台原创涂装与差异化 480Hz 调校赛车（#33 F1-V10、#01 蓝金 WRC、#22 烈焰 Group B、#77 暗夜漂移后驱、#07 极地爬山赛、#99 翡翠霓虹 GT-R）。'],
-  ['开源致谢', '基于 MIT 开源许可证（MIT License）三维 WebGPU 物理与渲染引擎重构开发，保留根目录 MIT LICENSE 授权声明。'],
+  ['开源致谢', '拉力主引擎与 3D 方程式模块（APEX FORMULA © 2026 BridgeMind）均基于 MIT 开源许可证重构与整合，完整授权文件分别保留在根目录 LICENSE 与 public/f1/LICENSE。'],
 ];
 
 export function creditsPage(): HTMLElement {
