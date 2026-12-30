@@ -39,7 +39,7 @@ export function loadPage(mate: LoadMate | null = null): LoadPage {
   name.append(step.node); more.append(detail.node); num.append(pct.node, h('small', '', '%')); plate.append(no.node);
   const el = h('section', mate ? 'load two' : 'load',
     still(),
-    h('header', '', titleSign(), p('sub', mate ? '8.8m 双车超宽赛段 · 联机实时物理竞速' : '8.8m 超宽林间赛段 · WebGPU 480Hz 实时渲染')),
+    h('header', '', titleSign(), p('sub', mate ? '8.8 米双车超宽赛段 · 联机实时物理竞速' : '8.8 米超宽林间赛段 · 高频拟真物理实时渲染')),
     big.el,
     h('div', 'state', mate ? plate : null, num, h('div', '', name, more)),
     mate?.el ?? null,
@@ -68,8 +68,8 @@ const CONTROLS: Keys[] = [
     ['刹车 / 倒车', '↓ / S', '左扳机'],
     ['左右转向', '← → / A D', '左摇杆'],
     ['手刹拉烟漂移', '空格', '确认键'],
-    ['释放街机氮气加速', 'N / 右Shift', '左摇杆下压'],
-    ['手动升挡 / 降挡', 'E Q / Shift Z', '右肩键 左肩键'],
+    ['释放街机氮气加速', 'N / 右上档键', '左摇杆下压'],
+    ['手动升挡 / 降挡', 'E Q / 上档键 Z', '右肩键 左肩键'],
     ['重置回赛道（+5 秒）', 'R', '上键'],
   ]],
   ['视角与界面', [
@@ -98,10 +98,10 @@ export function controlsPage(race = false, more: Keys[1] = []): HTMLElement {
 
 // ------------------------------------------------------------------ about (de-authored license acknowledgement)
 const ABOUT_ITEMS: [string, string][] = [
-  ['游戏简介', '巅峰拉力 · 极速版 — 浏览器原生次世代实时光影渲染与 480Hz 拟真物理竞速。'],
+  ['游戏简介', '巅峰拉力 · 极速版 — 浏览器原生次世代实时光影渲染与高频拟真物理竞速。'],
   ['核心模式', '🏁 拉力模式（中文领航员路书 / 1 对 1 对决）、🔥 街机模式（28 秒检查点续命 / 漂移连击 / 氮气加速）、🏔️ 阿尔卑斯 24 公里极速公路（公路竞速 / 计时赛）。'],
-  ['实时车库', '5 台原创涂装与差异化 480Hz 调校赛车（#01 蓝金拉力战车、#22 烈焰红黑经典、#77 暗夜漂移后驱、#07 极地白蓝爬山赛、#99 翡翠霓虹性能车）。'],
-  ['开源许可', '本作品基于开源渲染与物理引擎二次开发，完整开源许可证保留在项目根目录与子目录 LICENSE 文件中。'],
+  ['实时车库', '5 台原创涂装与差异化物理调校赛车（#01 蓝金拉力战车、#22 烈焰红黑经典、#77 暗夜漂移后驱、#07 极地白蓝爬山赛、#99 翡翠霓虹性能车）。'],
+  ['开源许可', '本作品基于开源渲染与物理引擎二次开发，完整开源协议保留在项目根目录与子目录许可证文件中。'],
 ];
 
 export function creditsPage(): HTMLElement {

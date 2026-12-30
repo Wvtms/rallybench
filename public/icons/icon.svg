@@ -1,6 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="13" fill="#0d1320"/>
-  <rect x="2" y="2" width="60" height="60" rx="11" fill="none" stroke="#fbb81c" stroke-width="3.5"/>
-  <path d="M10 47L21 17H29L40 47H32.6L30.4 40.5H19.6L17.4 47H10ZM21.6 34.5H28.4L25 24.2L21.6 34.5Z" fill="#fbb81c"/>
-  <path d="M38 17H51C55.4 17 58 19.6 58 23.8C58 27.1 56.1 29.4 53 30.3L58.4 47H51L46.4 31.4H44.6V47H38V17ZM44.6 22.4V26.6H49.8C51.3 26.6 52.2 25.7 52.2 24.5C52.2 23.2 51.3 22.4 49.8 22.4H44.6Z" fill="#ff4d2a"/>
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffd54f"/>
+      <stop offset="100%" stop-color="#ff6b1a"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#0d131a"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="11.5" fill="none" stroke="url(#g)" stroke-width="3"/>
+  <path d="M12 46L32 16L52 46H42.5L32 30L21.5 46H12Z" fill="url(#g)"/>
+  <path d="M23 46L32 33L41 46H34.5L32 42L29.5 46H23Z" fill="#f4f2ea"/>
+  <rect x="17" y="49" width="6" height="4" rx="1" fill="#f4f2ea"/>
+  <rect x="25" y="49" width="6" height="4" rx="1" fill="#ffb81c"/>
+  <rect x="33" y="49" width="6" height="4" rx="1" fill="#f4f2ea"/>
+  <rect x="41" y="49" width="6" height="4" rx="1" fill="#ffb81c"/>
 </svg>

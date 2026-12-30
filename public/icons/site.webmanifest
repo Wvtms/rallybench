@@ -1,7 +1,7 @@
 {
-  "name": "APEX RALLY 极速版",
-  "short_name": "APEX RALLY",
-  "description": "WebGPU 480Hz 实时竞速：拉力、F1 与街机漂移三大模式",
+  "name": "巅峰拉力 · 极速版",
+  "short_name": "巅峰拉力",
+  "description": "浏览器原生 3D 拟真竞速：拉力计时、街机漂移续命与阿尔卑斯 24 公里极速公路",
   "start_url": "../",
   "scope": "../",
   "display": "fullscreen",
@@ -9,6 +9,8 @@
   "background_color": "#0b0e0d",
   "theme_color": "#0b0e0d",
   "icons": [
-    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
   ]
 }

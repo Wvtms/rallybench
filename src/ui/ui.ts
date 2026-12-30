@@ -343,7 +343,7 @@ export class UI {
       modeTabs,
       h('p', 'mode-desc', modeSpec.desc),
       carSpecLine,
-      h('p', 'touch', '已启用手机防缩放 · 滑条 / 按键 / 陀螺仪多模式触控'),
+      h('p', 'touch', '已启用防误触缩放 · 滑条 / 按键 / 陀螺仪多模式触控'),
       people.el,
     );
 

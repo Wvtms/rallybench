@@ -7,17 +7,17 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
 <title>巅峰拉力 · 极速版</title>
-<meta name="description" content="巅峰拉力 · 极速版：浏览器原生 480Hz 拟真竞速。支持拉力计时/1 对 1 对决、街机漂移续命与阿尔卑斯 24 公里极速公路，5 台原创赛车实时涂装切换。">
+<meta name="description" content="巅峰拉力 · 极速版：浏览器原生高频拟真竞速。支持拉力计时 / 1 对 1 对决、街机漂移续命与阿尔卑斯 24 公里极速公路，5 台原创赛车实时涂装切换。">
 <meta name="theme-color" content="#0b0e0d">
 <meta property="og:type" content="website">
 <meta property="og:title" content="巅峰拉力 · 极速版">
-<meta property="og:description" content="次世代网页赛车：拉力 / 街机 / 阿尔卑斯 24 公里公路 · 5 车实时车库 · 动态天气与平板/手机多模式触控。">
+<meta property="og:description" content="次世代网页赛车：拉力 / 街机 / 阿尔卑斯 24 公里极速公路 · 5 车实时车库 · 动态天气与平板/手机多模式触控。">
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="/icons/icon-180.png">
 <link rel="manifest" href="/icons/site.webmanifest">
 <style>*,*::before,*::after{touch-action:manipulation;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;background:#0b0e0d;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}#view{position:fixed;inset:0;width:100vw;height:100vh;width:100dvw;height:100dvh;display:block;touch-action:none}noscript{position:fixed;inset:0;display:grid;place-items:center;font:18px/1.5 system-ui,sans-serif;color:#e9e4d8}</style>
 </head>
-<body><canvas id="view" tabindex="-1"></canvas><noscript>运行本游戏需要启用 JavaScript 与 WebGPU 支持。</noscript>
+<body><canvas id="view" tabindex="-1"></canvas><noscript>运行本游戏需要启用脚本与新一代图形加速支持。</noscript>
 <script>
 (function(){
   var pd=function(e){if(e.cancelable)e.preventDefault();};
@@ -38,6 +38,6 @@
 <script type="module">
 if (!navigator.gpu) import('/src/ui/nogpu.ts'); else import('/src/main.ts');
 </script>
-<script nomodule>document.body.innerHTML = '<p style="font:22px/1.5 sans-serif;color:#efeadd;padding:2em">需要支持 WebGPU 的现代浏览器（如 iOS 26+ Safari 或 Android Chrome 121+）。</p>';</script>
+<script nomodule>document.body.innerHTML = '<p style="font:22px/1.5 sans-serif;color:#efeadd;padding:2em">请使用支持新一代图形加速的现代浏览器打开本页面。</p>';</script>
 </body>
 </html>
