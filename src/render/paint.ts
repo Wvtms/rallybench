@@ -30,11 +30,11 @@ const KEEP = array<vec4f, ${KEEP.length + PLATES.length}>(${[...KEEP, ...PLATES]
 /** x, y, w, h of a field; its place on the sheet with the figures, how it is cleaned */
 const FIELD = array<vec4f, ${FIELDS.length}>(${FIELDS.map(f => box([f.x, f.y, f.w, f.h])).join(', ')}); const SHEET = array<vec3f, ${FIELDS.length}>(@@);
 const CREAM = select(vec3f(.7682, .7230, .6172), vec3f(.66, .64, .585), BARE); const RED = vec3f(.3467, .0065, .0091); const NAVY = select(vec3f(.0060, .0144, .0742), vec3f(.0125, .030, .088), BARE);
-fn lin(c: vec3f) -> vec3f { return select(pow((c + .055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(.04045)); }
-fn enc(c: vec3f) -> vec3f { return select(1.055 * pow(c, vec3f(1 / 2.4)) - .055, c * 12.92, c <= vec3f(.0031308)); }
+fn lin(c: vec3f) -> vec3f { let x = max(c, vec3f(0)); return select(pow((x + .055) / 1.055, vec3f(2.4)), x / 12.92, x <= vec3f(.04045)); }
+fn enc(c: vec3f) -> vec3f { let x = clamp(c, vec3f(0), vec3f(1)); return select(1.055 * pow(x, vec3f(1 / 2.4)) - .055, x * 12.92, x <= vec3f(.0031308)); }
 fn bright(c: vec3f) -> f32 { return dot(c, vec3f(.2126, .7152, .0722)); }
 @compute @workgroup_size(8, 8) fn repaint(@builtin(global_invocation_id) id: vec3u) {
-  let size = textureDimensions(was); if (any(id.xy >= size)) { return; } let at = vec2u(id.x, id.y + L.start.x); let p = vec2f(at) + .5; let s = lin(textureLoad(was, id.xy, 0).rgb); let o = textureLoad(orm, at, 0).rgb; var c = s;
+  let size = textureDimensions(was); if (any(id.xy >= size)) { return; } let at = vec2u(id.x, id.y + L.start.x); let p = vec2f(at) + .5; let raw = textureLoad(was, id.xy, 0).rgb; let s = select(lin(raw), raw, SRGB); let o = textureLoad(orm, at, 0).rgb; var c = s;
   var keep = KEEP; var field = FIELD; var sheet = SHEET; var kept = false; for (var k = 0; k < ${KEEP.length + PLATES.length}; k++) { let r = keep[k]; if (all(p > r.xy) && all(p < r.zw)) { kept = true; } }
   if (BARE || !kept) {
     let paint = select(smoothstep(.2, .55, o.r), smoothstep(.4, .6, o.r), BARE) * step(.1, o.g); let red = sat((s.r - max(s.g, s.b)) * 3.6) * step(s.g, .2); let blue = sat((s.b - s.r) * 14);
@@ -84,15 +84,141 @@ async function sheet(n: number): Promise<HTMLCanvasElement> {
   }); return c;
 }
 
+const pipeCache = new WeakMap<GPUDevice, Map<string, Promise<GPUComputePipeline>>>();
+function getPipe(d: GPUDevice, bare: boolean, srgb: boolean): Promise<GPUComputePipeline> {
+  let map = pipeCache.get(d);
+  if (!map) pipeCache.set(d, map = new Map());
+  const key = `${bare ? 1 : 0}:${srgb ? 1 : 0}`;
+  let p = map.get(key);
+  if (!p) {
+    const P = places();
+    const src = `const BARE = ${bare}; const SRGB = ${srgb};\n` + CODE.replace('@@', FIELDS.map((f, k) => `vec3f(${P.at[k][0]}.0, ${P.at[k][1]}.0, ${f.clean}.0)`).join(', '));
+    p = d.createComputePipelineAsync({ label: `livery ${key}`, layout: 'auto', compute: { module: shader(d, src, `livery ${key}`), entryPoint: 'repaint' } });
+    map.set(key, p);
+  }
+  return p;
+}
+
 /** The picture of the first livery to that of another one. orm: clear coat, roughness, metal of the same car. bare: it is that of the metal behind the bodywork, which has no numbers and no stickers. */
 export async function repaint(d: GPUDevice, textures: Textures, picture: ImageBitmap, orm: GPUTexture, look: Livery, bare = false): Promise<GPUTexture> {
-  const SIZE = bare ? 2048 : 4096; if (picture.width !== SIZE || picture.height !== SIZE || orm.width !== SIZE) throw new Error('the livery has another size'); const P = places(), c = await sheet(look.number), U = GPUTextureUsage;
+  const SIZE = bare ? 2048 : 4096; if (picture.width !== SIZE || picture.height !== SIZE || orm.width !== SIZE) throw new Error('the livery has another size');
+  const [c, pipe] = await Promise.all([sheet(look.number), getPipe(d, bare, false)]), U = GPUTextureUsage;
   const marks = d.createTexture({ size: [c.width, c.height], format: 'rgba8unorm', usage: U.TEXTURE_BINDING | U.COPY_DST | U.RENDER_ATTACHMENT, label: 'start number' }); d.queue.copyExternalImageToTexture({ source: c }, { texture: marks, premultipliedAlpha: false }, [c.width, c.height]);
-  const pipe = await d.createComputePipelineAsync({ label: 'livery', layout: 'auto', compute: { module: shader(d, `const BARE = ${bare};\n` + CODE.replace('@@', FIELDS.map((f, k) => `vec3f(${P.at[k][0]}.0, ${P.at[k][1]}.0, ${f.clean}.0)`).join(', ')), 'livery'), entryPoint: 'repaint' } }), strip = d.createTexture({ size: [SIZE, STRIP], format: 'rgba8unorm', usage: U.TEXTURE_BINDING | U.COPY_DST, label: 'livery, strip' }), trash: (GPUBuffer | GPUTexture)[] = [marks, strip];
-  const t = textures.source(picture, { kind: 'color', label: `${bare ? 'under' : 'exterior'}, second livery`, change: (enc, tmp) => {
+  const strip = d.createTexture({ size: [SIZE, STRIP], format: 'rgba8unorm', usage: U.TEXTURE_BINDING | U.COPY_DST, label: 'livery, strip' }), trash: (GPUBuffer | GPUTexture)[] = [marks, strip];
+  const t = textures.source(picture, { kind: 'color', label: `${bare ? 'under' : 'exterior'}, livery #${look.number}`, change: (enc, tmp) => {
     for (let y = 0; y < SIZE; y += STRIP) {
       const u = d.createBuffer({ size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); trash.push(u); d.queue.writeBuffer(u, 0, new Float32Array([look.body, look.stripes, look.rear, look.roof].flatMap(h => [...linear(h), 0]))); d.queue.writeBuffer(u, 64, new Uint32Array([y, 0, 0, 0])); enc.copyTextureToTexture({ texture: tmp, origin: [0, y] }, { texture: strip }, [SIZE, STRIP]);
       const p = enc.beginComputePass({ label: 'livery' }); p.setPipeline(pipe); p.setBindGroup(0, d.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [strip.createView(), orm.createView(), marks.createView(), tmp.createView({ baseMipLevel: 0, mipLevelCount: 1 }), { buffer: u }].map((resource, binding) => ({ binding, resource })) })); p.dispatchWorkgroups(SIZE / 8, STRIP / 8); p.end();
     }
-  } }); d.queue.onSubmittedWorkDone().then(() => trash.forEach(x => x.destroy())); return t;
+  } });
+  await d.queue.onSubmittedWorkDone();
+  trash.forEach(x => x.destroy());
+  return t;
+}
+
+const probePipeCache = new WeakMap<GPUDevice, GPUComputePipeline>();
+function getProbePipe(d: GPUDevice): GPUComputePipeline {
+  let p = probePipeCache.get(d);
+  if (!p) {
+    p = d.createComputePipeline({
+      label: 'livery verify',
+      layout: 'auto',
+      compute: {
+        module: shader(d, `
+          @group(0) @binding(0) var t: texture_2d<f32>;
+          @group(0) @binding(1) var<storage, read_write> out: array<vec4f, 16>;
+          @compute @workgroup_size(16) fn main(@builtin(global_invocation_id) id: vec3u) {
+            let i = id.x; if (i >= 16u) { return; }
+            let sz = textureDimensions(t, 0);
+            let p = vec2u(((i & 3u) * 2u + 1u) * sz.x / 8u, ((i >> 2u) * 2u + 1u) * sz.y / 8u);
+            out[i] = textureLoad(t, p, 0);
+          }
+        `, 'livery verify'),
+        entryPoint: 'main',
+      },
+    });
+    probePipeCache.set(d, p);
+  }
+  return p;
+}
+
+/** Fast 16-texel GPU sanity check (<1ms) to guarantee a repainted livery texture is never blank/black. */
+async function verifyNotBlack(d: GPUDevice, tex: GPUTexture): Promise<boolean> {
+  const pipe = getProbePipe(d);
+  const buf = d.createBuffer({ size: 16 * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+  const rb = d.createBuffer({ size: 16 * 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  try {
+    const enc = d.createCommandEncoder({ label: 'livery verify' });
+    const pass = enc.beginComputePass({ label: 'livery verify' });
+    pass.setPipeline(pipe);
+    pass.setBindGroup(0, d.createBindGroup({
+      layout: pipe.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: tex.createView({ baseMipLevel: 0, mipLevelCount: 1 }) },
+        { binding: 1, resource: { buffer: buf } },
+      ],
+    }));
+    pass.dispatchWorkgroups(1);
+    pass.end();
+    enc.copyBufferToBuffer(buf, 0, rb, 0, 16 * 16);
+    d.queue.submit([enc.finish()]);
+    await rb.mapAsync(GPUMapMode.READ);
+    const f = new Float32Array(rb.getMappedRange().slice(0));
+    rb.unmap();
+    let lit = 0;
+    for (let i = 0; i < 16; i++) {
+      const r = f[i * 4], g = f[i * 4 + 1], b = f[i * 4 + 2];
+      if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b) && Math.max(r, g, b) > 0.01) lit++;
+    }
+    return lit >= 3;
+  } catch {
+    return false;
+  } finally {
+    rb.destroy();
+    buf.destroy();
+  }
+}
+
+/** Direct GPU-to-GPU live repaint from the already-resident base texture (zero ImageBitmap decode, zero strip copy, error-scoped, synced & non-black verified). */
+export async function repaintFromBase(d: GPUDevice, textures: Textures, baseTex: GPUTexture, orm: GPUTexture, look: Livery, bare = false): Promise<GPUTexture> {
+  const SIZE = bare ? 2048 : 4096;
+  if (baseTex.width !== SIZE || baseTex.height !== SIZE || orm.width !== SIZE) throw new Error('the livery base texture has another size');
+  const srgb = baseTex.format.endsWith('-srgb');
+  const [c, pipe] = await Promise.all([sheet(look.number), getPipe(d, bare, srgb)]), U = GPUTextureUsage;
+  const marks = d.createTexture({ size: [c.width, c.height], format: 'rgba8unorm', usage: U.TEXTURE_BINDING | U.COPY_DST | U.RENDER_ATTACHMENT, label: 'start number' });
+  d.queue.copyExternalImageToTexture({ source: c }, { texture: marks, premultipliedAlpha: false }, [c.width, c.height]);
+  const u = d.createBuffer({ size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  d.queue.writeBuffer(u, 0, new Float32Array([look.body, look.stripes, look.rear, look.roof].flatMap(h => [...linear(h), 0])));
+  d.queue.writeBuffer(u, 64, new Uint32Array([0, 0, 0, 0]));
+  const build = (compress: boolean) => textures.renderToTexture(SIZE, SIZE, { kind: 'color', compress, label: `${bare ? 'under' : 'exterior'}, livery #${look.number}` }, (enc, tmp) => {
+    const p = enc.beginComputePass({ label: 'livery live' });
+    p.setPipeline(pipe);
+    p.setBindGroup(0, d.createBindGroup({
+      layout: pipe.getBindGroupLayout(0),
+      entries: [
+        baseTex.createView({ baseMipLevel: 0, mipLevelCount: 1 }),
+        orm.createView({ baseMipLevel: 0, mipLevelCount: 1 }),
+        marks.createView(),
+        tmp.createView({ baseMipLevel: 0, mipLevelCount: 1 }),
+        { buffer: u },
+      ].map((resource, binding) => ({ binding, resource })),
+    }));
+    p.dispatchWorkgroups(SIZE / 8, SIZE / 8);
+    p.end();
+  });
+  try {
+    let out = await build(true);
+    if (!(await verifyNotBlack(d, out))) {
+      out.destroy();
+      out = await build(false);
+      if (!(await verifyNotBlack(d, out))) {
+        out.destroy();
+        throw new Error(`livery #${look.number} rendered blank`);
+      }
+    }
+    return out;
+  } finally {
+    marks.destroy();
+    u.destroy();
+  }
 }

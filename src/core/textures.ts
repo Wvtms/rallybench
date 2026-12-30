@@ -134,7 +134,58 @@ export class Textures {
       }
       d.queue.submit([enc.finish()]);
     }
-    tmp.destroy(); d.queue.onSubmittedWorkDone().then(() => trash.forEach(b => b.destroy())); this.bytes += bytes; return out;
+    d.queue.onSubmittedWorkDone().then(() => { tmp.destroy(); trash.forEach(b => b.destroy()); }); this.bytes += bytes; return out;
+  }
+
+  /** Populate a GPU texture directly from a compute pass, generate mipmaps + optional BC7 compression, and verify GPU completion with error scopes. */
+  async renderToTexture(w: number, h: number, o: Pick<TextureOptions, 'kind' | 'mips' | 'compress' | 'label'>, fill: (enc: GPUCommandEncoder, tmp: GPUTexture) => void): Promise<GPUTexture> {
+    const d = this.gpu.device, big = Math.max(w, h), mips = o.mips === false ? 1 : Math.max(1, Math.floor(Math.log2(big)) + 1), U = GPUTextureUsage;
+    const comp = o.compress !== false && this.gpu.bc && w % 4 === 0 && h % 4 === 0, srgb = o.kind === 'color';
+    const raw: GPUTextureFormat = srgb ? 'rgba8unorm-srgb' : 'rgba8unorm', fmt: GPUTextureFormat = !comp ? raw : o.kind === 'normal' ? 'bc5-rg-unorm' : o.kind === 'gray' ? 'bc4-r-unorm' : srgb ? 'bc7-rgba-unorm-srgb' : 'bc7-rgba-unorm';
+    const unit = o.kind === 'gray' ? 8 : 16, trash: GPUBuffer[] = []; let bytes = 0;
+    d.pushErrorScope('out-of-memory');
+    d.pushErrorScope('validation');
+    const out = d.createTexture({ size: [w, h, 1], format: fmt, mipLevelCount: mips, usage: U.TEXTURE_BINDING | U.COPY_DST, label: o.label });
+    const tmp = d.createTexture({ size: [w, h], format: 'rgba8unorm', mipLevelCount: mips, usage: U.TEXTURE_BINDING | U.STORAGE_BINDING | U.COPY_DST | U.COPY_SRC | U.RENDER_ATTACHMENT, label: 'staging' });
+    let popped = false;
+    const popScopes = async () => {
+      if (popped) return [null, null] as const;
+      popped = true;
+      return Promise.all([d.popErrorScope().catch(() => null), d.popErrorScope().catch(() => null)]);
+    };
+    try {
+      const enc = d.createCommandEncoder({ label: o.label });
+      fill(enc, tmp);
+      for (let m = 1; m < mips; m++) {
+        const p = enc.beginComputePass(); p.setPipeline(this.mipPipe); p.setBindGroup(0, d.createBindGroup({ layout: this.mipPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: tmp.createView({ baseMipLevel: m - 1, mipLevelCount: 1 }) }, { binding: 1, resource: tmp.createView({ baseMipLevel: m, mipLevelCount: 1 }) }, { binding: 2, resource: { buffer: this.modes[o.kind] } }] }));
+        p.dispatchWorkgroups(Math.ceil(Math.max(1, w >> m) / 8), Math.ceil(Math.max(1, h >> m) / 8)); p.end();
+      }
+      for (let m = 0; m < mips; m++) {
+        const mw = Math.max(1, w >> m), mh = Math.max(1, h >> m);
+        if (!comp) { enc.copyTextureToTexture({ texture: tmp, mipLevel: m }, { texture: out, mipLevel: m, origin: [0, 0, 0] }, [mw, mh]); bytes += mw * mh * 4; continue; }
+        const bw = Math.ceil(mw / 4), bh = Math.ceil(mh / 4), row = Math.ceil(bw / 16) * 16, st = d.createBuffer({ size: row * bh * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }), u = d.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); trash.push(st, u);
+        d.queue.writeBuffer(u, 0, new Uint32Array([row, unit === 8 || o.kind === 'normal' ? 1 : 0, bh, bw])); const p = enc.beginComputePass(); p.setPipeline(this.bcPipe);
+        p.setBindGroup(0, d.createBindGroup({ layout: this.bcPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: tmp.createView({ baseMipLevel: m, mipLevelCount: 1 }) }, { binding: 1, resource: { buffer: st } }, { binding: 2, resource: { buffer: u } }] })); p.dispatchWorkgroups(Math.ceil(bw / 8), Math.ceil(bh / 8)); p.end();
+        if (unit === 16) enc.copyBufferToTexture({ buffer: st, bytesPerRow: row * 16, rowsPerImage: bh }, { texture: out, mipLevel: m, origin: [0, 0, 0] }, [bw * 4, bh * 4]); else this.copyHalf(enc, st, out, m, 0, row, bw, bh, trash);
+        bytes += bw * bh * unit;
+      }
+      d.queue.submit([enc.finish()]);
+      await d.queue.onSubmittedWorkDone();
+      const [valErr, oomErr] = await popScopes();
+      if (valErr || oomErr) {
+        out.destroy();
+        throw new Error(`GPU texture build failed (${o.label ?? 'compute'}): ${valErr?.message ?? oomErr?.message}`);
+      }
+      this.bytes += bytes;
+      return out;
+    } catch (e) {
+      await popScopes();
+      out.destroy();
+      throw e;
+    } finally {
+      tmp.destroy();
+      trash.forEach(b => b.destroy());
+    }
   }
 
   /** BC4 uses 8 byte blocks, the compressor writes 16: keep the first half. */

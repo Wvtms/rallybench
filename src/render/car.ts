@@ -1,6 +1,6 @@
 /** The car: cabin, driver, steering wheel, outside. Baked materials, light from 24 directions measured in the live surroundings, sun with shadows. */
 import { WIDE } from '../world/wide';
-import { repaint, type Livery } from './paint';
+import { repaint, repaintFromBase, type Livery } from './paint';
 import { RIVAL_LIVERY, RIVAL_SPEC, getCarSpec } from '../game/garage';
 import type { Gpu } from '../core/gpu';
 import { bufferOf, shader } from '../core/gpu';
@@ -29,7 +29,7 @@ const NODE_FLOATS = 32, MAX_NODES = 64, BONES = 40, ALL_NODES = 170; export cons
 export interface Paint { group: GPUBindGroup; plain: () => GPUBindGroup }
 interface Node { meta: NodeMeta; id: number; rest: Mat4; inv: Mat4; local: Mat4 }
 export interface CarSet { name: string; meta: SetMeta; vb: GPUBuffer; ib: GPUBuffer; group: GPUBindGroup; nodes: Node[]; morph: boolean; uniform: GPUBuffer; /** the same without light maps, for parts that are no longer where these were made */ plain: () => GPUBindGroup; /** both with another colour picture */ paint: (base: GPUTexture) => Paint; /** vertices of outside and cabin, triangles of the cabin, until the damaged car is made of them */ raw?: Uint8Array; rawIndex?: Uint8Array }
-interface RawCoat { bytes: Uint8Array; orm: GPUTexture; bare: boolean; textures: Textures }
+interface RawCoat { base: GPUTexture; orm: GPUTexture; bare: boolean; textures: Textures }
 
 /** What to draw: which sets, which level, only what the driver's eyes can see. */
 export interface CarView { sets: SetName[]; lod: number; hero: boolean; kinds: DrawKind[]; /** draws whose name begins like this are left out */ without?: string[]; /** level of the outside in this view, if it is another one: the lids of the underbody are sheets of the outside turned over */ outside?: number; /** the eye is lower than the floor of the car (CarPose.low) */ low?: boolean }
@@ -45,7 +45,7 @@ export class Car {
   readonly prev = new Map<number, Mat4>(); /** folder of the sets inside the assets */ folder = 'car';
   private rawCoat = new Map<string, RawCoat>();
   private liveryCache = new Map<string, Paint>();
-  private liveryJobs = new Map<string, Promise<Paint>>();
+  private liveryQueue: Promise<void> = Promise.resolve();
   private liverySeq = 0;
   private activeLivery: { id: string; look: Livery } = { id: getCarSpec().id, look: getCarSpec().livery };
   /** like: a second car of the same kind. It shares meshes, materials and pipelines with this one; poses, dents and colours are its own. */
@@ -69,7 +69,6 @@ export class Car {
     const one = async (x: string, kind: 'color' | 'data' | 'normal', fallback: () => GPUTexture, coat?: Promise<GPUTexture>) => {
       try {
         const bytes = await loader.bytes(f(x)), mask = coat && await coat;
-        if (mask && paintable) this.rawCoat.set(name, { bytes, orm: mask, bare: name === 'under', textures });
         const also = mask ? async (picture: ImageBitmap) => {
           try {
             initialOwnTex = await repaint(d, textures, picture, mask, this.activeLivery.look, name === 'under');
@@ -82,6 +81,10 @@ export class Car {
     const many = async (x: string, fallback: () => GPUTexture) => { try { return await textures.array(await Promise.all([0, 1, 2, 3, 4, 5, 6, 7].map(k => loader.bytes(f(x + k)))), { kind: 'data', label: `${name} ${x}` }); } catch (e) { console.warn(`${name}: no ${x}`); return fallback(); } };
     const coat = one('orm', 'data', () => tiny([0, 150, 0, 255]));
     const [vb, ib, base, nrm, orm, prt, ind, emit, fill, mp, mn] = await Promise.all([p.bytes('vb'), p.bytes('ib'), one('base', 'color', () => tiny([128, 128, 128, 255], true), paintable ? coat : undefined), one('nrm', 'data', () => tiny([128, 128, 255, 255])), coat, m.plain ? Promise.resolve(tiny([90, 90, 90, 255], false, 8)) : many('prt', () => tiny([90, 90, 90, 255], false, 8)), m.indScale ? many('ind', () => tiny([0, 0, 0, 255], false, 8)) : Promise.resolve(tiny([0, 0, 0, 255], false, 8)), m.emitScale ? one('emit', 'color', () => tiny([0, 0, 0, 255], true)) : Promise.resolve(tiny([0, 0, 0, 255], true)), m.fillScale || name === 'exterior' ? one(m.fillScale ? 'fill' : 'below', 'data', () => tiny([0, 0, 0, 255])) : Promise.resolve(tiny([0, 0, 0, 255])), m.morph ? p.bytes('morph_pos') : Promise.resolve(null), m.morph ? p.bytes('morph_nrm') : Promise.resolve(null)]);
+    const wantSize = name === 'under' ? 2048 : 4096;
+    if (paintable && base.width === wantSize && base.height === wantSize && orm.width === wantSize) {
+      this.rawCoat.set(name, { base, orm, bare: name === 'under', textures });
+    }
     for (const n of m.nodes) if (!n.parent && n.name.startsWith('wheel_') && m.nodes.some(h => h.name === n.name.replace('wheel', 'hub'))) n.parent = n.name.replace('wheel', 'hub');       // a wheel steers and moves with its hub
     for (const n of m.nodes) for (const x of n.draws) { if (x.kind === 'lamp') x.index = LAMP[x.light ?? ''] ?? 0; if (x.kind === 'glass') x.index = (x as { tint?: number[] }).tint?.every(k => k === 1) ? 1 : 0; }
     // light scales, morph table
@@ -106,39 +109,49 @@ export class Car {
     }
   }
 
-  /** Repaint or swap cached 4K WebGPU livery textures on this car instance in real time. */
+  /** Repaint or swap cached 4K WebGPU livery textures on this car instance in real time (serialized & error-safe). */
   async setLivery(id: string, look: Livery): Promise<void> {
     const src = this.like ?? this;
     this.activeLivery = { id, look };
     const seq = ++this.liverySeq;
-    for (const [name, info] of src.rawCoat.entries()) {
-      const set = src.sets.get(name);
-      if (!set) continue;
-      const key = `${id}:${name}`;
-      let painted = src.liveryCache.get(key);
-      if (!painted) {
-        let job = src.liveryJobs.get(key);
-        if (!job) {
-          job = (async () => {
-            const bmp = await createImageBitmap(new Blob([info.bytes as BlobPart]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'none' });
-            try {
-              const tex = await repaint(this.gpu.device, info.textures, bmp, info.orm, look, info.bare);
-              const res = set.paint(tex);
-              src.liveryCache.set(key, res);
-              return res;
-            } finally {
-              bmp.close();
-            }
-          })();
-          src.liveryJobs.set(key, job);
-          job.finally(() => src.liveryJobs.delete(key));
-        }
-        painted = await job;
-      }
-      if (seq !== this.liverySeq) return;
-      this.paint.set(name, painted);
+    // Apply any already-cached sets immediately (0 ms)
+    let needsBuild = false;
+    for (const [name] of src.rawCoat.entries()) {
+      const hit = src.liveryCache.get(`${id}:${name}`);
+      if (hit) this.paint.set(name, hit);
+      else needsBuild = true;
     }
-    this.hurt?.paint();
+    if (!needsBuild) {
+      this.hurt?.paint();
+      return;
+    }
+    // Serialize GPU repaints so rapid garage switching never spikes GPU memory or races WebKit Metal queues
+    const run = async () => {
+      if (seq !== this.liverySeq) return;
+      for (const [name, info] of src.rawCoat.entries()) {
+        if (seq !== this.liverySeq) return;
+        const set = src.sets.get(name);
+        if (!set) continue;
+        const key = `${id}:${name}`;
+        let painted = src.liveryCache.get(key);
+        if (!painted) {
+          try {
+            const tex = await repaintFromBase(this.gpu.device, info.textures, info.base, info.orm, look, info.bare);
+            painted = set.paint(tex);
+            src.liveryCache.set(key, painted);
+          } catch (e) {
+            console.warn(`livery repaint failed (${key}):`, String(e));
+            continue;
+          }
+        }
+        if (seq !== this.liverySeq) return;
+        this.paint.set(name, painted);
+      }
+      if (seq === this.liverySeq) this.hurt?.paint();
+    };
+    const next = src.liveryQueue.then(run, run);
+    src.liveryQueue = next.catch(() => {});
+    await next;
   }
 
   /** Is there an underbody to be drawn? */
